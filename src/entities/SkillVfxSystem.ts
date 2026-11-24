@@ -1,0 +1,556 @@
+import * as THREE from 'three';
+import { SkillVfxType } from '../data/types';
+
+interface ActiveVfx {
+  group: THREE.Group;
+  age: number;
+  duration: number;
+  light?: THREE.PointLight;
+  onUpdate: (dt: number, progress: number) => void;
+}
+
+interface BurstParticle {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  spin: THREE.Vector3;
+}
+
+/**
+ * Dramatic multi-stage 3D combat & MMORPG Skill VFX System.
+ * Every skill combines volumetric slash ribbons, rotating ground rune rings,
+ * multi-particle bursts (embers, sakura petals, lightning forks, steel shards),
+ * and high-intensity PointLights that illuminate terrain and reflect in the Mirror Lake.
+ */
+export class SkillVfxSystem {
+  public root: THREE.Group;
+  private effects: ActiveVfx[] = [];
+
+  constructor() {
+    this.root = new THREE.Group();
+  }
+
+  public spawnBasicSlash(origin: THREE.Vector3, yaw: number, colorHex: number, heavy = false): void {
+    const g = new THREE.Group();
+    g.position.copy(origin).add(new THREE.Vector3(0, 1.5, 0));
+    g.rotation.y = yaw;
+
+    const radius = heavy ? 3.8 : 2.9;
+    const matOuter = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.96,
+    });
+    const matCore = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.96,
+    });
+
+    const arcOuter = new THREE.Mesh(
+      new THREE.RingGeometry(radius * 0.45, radius, 22, 1, -Math.PI * 0.52, Math.PI * 1.04),
+      matOuter
+    );
+    arcOuter.rotation.x = -Math.PI / 2;
+    g.add(arcOuter);
+
+    const arcCore = new THREE.Mesh(
+      new THREE.RingGeometry(radius * 0.72, radius * 0.92, 22, 1, -Math.PI * 0.45, Math.PI * 0.9),
+      matCore
+    );
+    arcCore.rotation.x = -Math.PI / 2;
+    arcCore.position.y = 0.05;
+    g.add(arcCore);
+
+    // Impact sparks along the arc
+    const sparks: BurstParticle[] = [];
+    const sGeo = new THREE.BoxGeometry(0.18, 0.18, 0.48);
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(sGeo, i % 2 === 0 ? matCore : matOuter);
+      const a = -0.8 + (i / 9) * 1.6;
+      m.position.set(Math.sin(a) * radius * 0.75, 0, Math.cos(a) * radius * 0.75);
+      g.add(m);
+      sparks.push({
+        mesh: m,
+        vel: new THREE.Vector3(Math.sin(a) * 5.2, 1.5 + Math.random() * 2.5, Math.cos(a) * 5.2),
+        spin: new THREE.Vector3(8, 10, 6),
+      });
+    }
+
+    const light = new THREE.PointLight(colorHex, 16, 12, 1.7);
+    light.position.set(0, 0.8, 1.6);
+    g.add(light);
+
+    this.root.add(g);
+    this.effects.push({
+      group: g,
+      age: 0,
+      duration: 0.34,
+      light,
+      onUpdate: (dt, p) => {
+        arcOuter.rotation.z = Math.PI * 0.1 + p * Math.PI * 0.95;
+        arcCore.rotation.z = arcOuter.rotation.z;
+        arcOuter.scale.setScalar(0.75 + p * 0.48);
+        arcCore.scale.setScalar(0.78 + p * 0.48);
+        matOuter.opacity = 1.0 - p;
+        matCore.opacity = 1.0 - p * 1.1;
+        light.intensity = 16 * (1 - p);
+        for (const sp of sparks) {
+          sp.mesh.position.addScaledVector(sp.vel, dt);
+          sp.mesh.rotation.x += sp.spin.x * dt;
+          sp.mesh.rotation.y += sp.spin.y * dt;
+          sp.mesh.scale.setScalar(Math.max(0.01, 1 - p));
+        }
+      },
+    });
+  }
+
+  public spawnSkill(
+    type: SkillVfxType,
+    origin: THREE.Vector3,
+    targetPos: THREE.Vector3,
+    yaw: number,
+    colorHex: number
+  ): void {
+    const g = new THREE.Group();
+    const light = new THREE.PointLight(colorHex, 34, 24, 1.45);
+
+    if (type === 'iaidoDash' || type === 'aegisCharge' || type === 'sovereignLance') {
+      g.position.copy(origin);
+      g.rotation.y = yaw;
+      const len = Math.max(6.8, origin.distanceTo(targetPos));
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.96,
+        side: THREE.DoubleSide,
+      });
+      const whiteMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+      });
+
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.4, len), mat);
+      beam.rotation.x = -Math.PI / 2;
+      beam.position.set(0, 1.4, len * 0.5);
+      g.add(beam);
+
+      const coreBeam = new THREE.Mesh(new THREE.PlaneGeometry(0.9, len * 1.06), whiteMat);
+      coreBeam.rotation.x = -Math.PI / 2;
+      coreBeam.position.set(0, 1.46, len * 0.52);
+      g.add(coreBeam);
+
+      // 3 Afterimage Phantom Silhouettes trailing behind the dash!
+      const ghosts: THREE.Mesh[] = [];
+      for (let i = 0; i < 3; i++) {
+        const ghost = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 2.3, 8), mat.clone());
+        ghost.position.set(0, 1.2, (i + 0.5) * (len / 3.4));
+        g.add(ghost);
+        ghosts.push(ghost);
+      }
+
+      // 4 Kinetic Shockwave Rings + Speed Streaks
+      const rings: THREE.Mesh[] = [];
+      for (let i = 0; i < 4; i++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35 + i * 0.32, 0.14, 8, 22), mat.clone());
+        ring.position.set(0, 1.45, 1.2 + i * (len * 0.25));
+        g.add(ring);
+        rings.push(ring);
+      }
+
+      // Impact crescent at destination tip
+      const endSlash = new THREE.Mesh(
+        new THREE.RingGeometry(1.4, 4.4, 24, 1, -Math.PI * 0.55, Math.PI * 1.1),
+        whiteMat
+      );
+      endSlash.rotation.x = -Math.PI / 2;
+      endSlash.position.set(0, 1.5, len);
+      g.add(endSlash);
+
+      light.position.set(0, 2.4, len * 0.7);
+      g.add(light);
+      this.root.add(g);
+
+      this.effects.push({
+        group: g,
+        age: 0,
+        duration: 0.78,
+        light,
+        onUpdate: (_dt, p) => {
+          mat.opacity = Math.max(0, 1.0 - p);
+          whiteMat.opacity = Math.max(0, 1.0 - p * 1.15);
+          beam.scale.x = 1.0 + p * 1.6;
+          endSlash.scale.setScalar(0.65 + p * 0.95);
+          ghosts.forEach((gh, idx) => {
+            (gh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - p) * (0.65 - idx * 0.14));
+          });
+          rings.forEach((r, idx) => {
+            r.scale.setScalar(0.85 + p * (2.0 + idx * 0.4));
+            (r.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - p * 1.1);
+          });
+          light.intensity = 34 * (1 - p);
+        },
+      });
+      return;
+    }
+
+    if (type === 'blossomCyclone' || type === 'whirlwindSteel' || type === 'eclipseSlash') {
+      g.position.copy(origin).add(new THREE.Vector3(0, 1.25, 0));
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+      });
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+      });
+
+      const outer = new THREE.Mesh(new THREE.RingGeometry(2.6, 5.8, 32), ringMat);
+      outer.rotation.x = -Math.PI / 2;
+      g.add(outer);
+
+      const mid = new THREE.Mesh(new THREE.RingGeometry(1.1, 2.2, 24), coreMat);
+      mid.rotation.x = -Math.PI / 2;
+      mid.position.y = 0.65;
+      g.add(mid);
+
+      // Swirling tornado energy shell
+      const funnel = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 1.8, 3.8, 16, 1, true), ringMat);
+      funnel.position.y = 1.6;
+      g.add(funnel);
+
+      // 56 swirling sakura petals / steel blades / crimson eclipse shards!
+      const petals: { mesh: THREE.Mesh; angle: number; rad: number; h: number }[] = [];
+      const pGeo = new THREE.BoxGeometry(0.42, 0.16, 0.36);
+      for (let i = 0; i < 56; i++) {
+        const m = new THREE.Mesh(pGeo, i % 4 === 0 ? coreMat : ringMat);
+        const angle = (i / 56) * Math.PI * 2;
+        const rad = 1.2 + Math.random() * 4.8;
+        const h = (Math.random() - 0.2) * 3.0;
+        m.position.set(Math.cos(angle) * rad, h, Math.sin(angle) * rad);
+        g.add(m);
+        petals.push({ mesh: m, angle, rad, h });
+      }
+
+      light.position.y = 2.0;
+      g.add(light);
+      this.root.add(g);
+
+      this.effects.push({
+        group: g,
+        age: 0,
+        duration: 1.2,
+        light,
+        onUpdate: (dt, p) => {
+          g.rotation.y += dt * 10.5;
+          outer.scale.setScalar(0.55 + p * 0.95);
+          mid.scale.setScalar(0.75 + p * 1.15);
+          funnel.scale.set(0.6 + p * 0.75, 0.8 + p * 0.5, 0.6 + p * 0.75);
+          petals.forEach((pt) => {
+            pt.mesh.position.y = pt.h + p * 3.2;
+            pt.mesh.rotation.x += dt * 7;
+            pt.mesh.rotation.z += dt * 5;
+          });
+          ringMat.opacity = Math.max(0, 1.0 - p * p);
+          coreMat.opacity = Math.max(0, 0.92 - p * 1.05);
+          light.intensity = 34 * (1 - p);
+        },
+      });
+      return;
+    }
+
+    if (type === 'dragonWave') {
+      g.position.copy(origin);
+      g.rotation.y = yaw;
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.96 });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff0b8, transparent: true, opacity: 0.98 });
+      const waveHead = new THREE.Group();
+
+      // Double-rank jagged Dragon Flame Crest (15 towering fire spikes + floating embers)
+      for (let i = -4; i <= 4; i++) {
+        const h = 3.8 - Math.abs(i) * 0.35;
+        const pillar = new THREE.Mesh(
+          new THREE.ConeGeometry(0.78, h, 6),
+          Math.abs(i) <= 1 ? coreMat : mat
+        );
+        pillar.position.set(i * 0.72, h * 0.45, -Math.abs(i) * 0.32);
+        waveHead.add(pillar);
+      }
+      for (let i = -3; i <= 3; i++) {
+        const backSpike = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.6, 5), mat);
+        backSpike.position.set(i * 0.75, 1.1, -1.35 - Math.abs(i) * 0.25);
+        waveHead.add(backSpike);
+      }
+
+      const embers: BurstParticle[] = [];
+      const eGeo = new THREE.OctahedronGeometry(0.24, 0);
+      for (let e = 0; e < 24; e++) {
+        const em = new THREE.Mesh(eGeo, e % 2 === 0 ? coreMat : mat);
+        em.position.set((Math.random() - 0.5) * 5.2, 0.4 + Math.random() * 1.8, (Math.random() - 0.5) * 2.2);
+        waveHead.add(em);
+        embers.push({
+          mesh: em,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 1.8, 2.6 + Math.random() * 2.8, -1.5),
+          spin: new THREE.Vector3(6, 6, 6),
+        });
+      }
+
+      light.position.set(0, 2.6, 0);
+      light.intensity = 40;
+      waveHead.add(light);
+      g.add(waveHead);
+      this.root.add(g);
+
+      this.effects.push({
+        group: g,
+        age: 0,
+        duration: 1.0,
+        light,
+        onUpdate: (dt, p) => {
+          waveHead.position.z = p * 12.5;
+          waveHead.scale.set(1 + p * 0.65, 1.2 - p * 0.42, 1);
+          mat.opacity = 1 - p * 0.92;
+          coreMat.opacity = 1 - p * 0.92;
+          light.intensity = 40 * (1 - p);
+          for (const em of embers) {
+            em.mesh.position.addScaledVector(em.vel, dt);
+            em.mesh.rotation.x += em.spin.x * dt;
+          }
+        },
+      });
+      return;
+    }
+
+    if (type === 'thunderBolt' || type === 'judgementPillar') {
+      g.position.copy(targetPos);
+      const isThunder = type === 'thunderBolt';
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1.0, side: THREE.DoubleSide });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0 });
+
+      if (isThunder) {
+        // Main jagged sky-to-earth bolt + 3 branching electric forks!
+        let lx = 0;
+        let lz = 0;
+        for (let seg = 0; seg < 8; seg++) {
+          const nx = seg === 0 ? 0 : (Math.random() - 0.5) * 1.65;
+          const nz = seg === 0 ? 0 : (Math.random() - 0.5) * 1.65;
+          const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.4, 0.55), seg % 2 === 0 ? coreMat : mat);
+          bolt.position.set((lx + nx) * 0.5, seg * 2.0 + 1.0, (lz + nz) * 0.5);
+          bolt.rotation.z = (nx - lx) * 0.35;
+          g.add(bolt);
+
+          if (seg === 2 || seg === 4 || seg === 6) {
+            const branch = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.8, 0.28), mat);
+            branch.position.set(nx + (seg % 4 === 0 ? 1.4 : -1.4), seg * 1.9, nz + 0.6);
+            branch.rotation.z = seg % 4 === 0 ? -0.68 : 0.68;
+            g.add(branch);
+          }
+          lx = nx;
+          lz = nz;
+        }
+      } else {
+        // Towering Sanctuary Judgement Pillar + 3 Rotating Halo Runes!
+        const outerCol = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.4, 18, 16, 1, true), mat);
+        outerCol.position.y = 9.0;
+        g.add(outerCol);
+        const innerCol = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.15, 18, 12), coreMat);
+        innerCol.position.y = 9.0;
+        g.add(innerCol);
+        for (let h = 0; h < 3; h++) {
+          const halo = new THREE.Mesh(new THREE.TorusGeometry(2.6 + h * 0.7, 0.14, 8, 24), mat);
+          halo.rotation.x = Math.PI / 2;
+          halo.position.y = 2.2 + h * 3.4;
+          g.add(halo);
+        }
+      }
+
+      const groundRing = new THREE.Mesh(new THREE.RingGeometry(1.2, 4.8, 28), mat);
+      groundRing.rotation.x = -Math.PI / 2;
+      groundRing.position.y = 0.26;
+      g.add(groundRing);
+
+      // 28 outward shock sparks
+      const sparks: BurstParticle[] = [];
+      const sGeo = new THREE.BoxGeometry(0.24, 0.24, 0.65);
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        const sp = new THREE.Mesh(sGeo, i % 2 === 0 ? coreMat : mat);
+        sp.position.set(Math.cos(a) * 1.2, 0.5, Math.sin(a) * 1.2);
+        sp.rotation.y = -a;
+        g.add(sp);
+        sparks.push({
+          mesh: sp,
+          vel: new THREE.Vector3(Math.cos(a) * (6 + Math.random() * 4), 2.5 + Math.random() * 4.5, Math.sin(a) * (6 + Math.random() * 4)),
+          spin: new THREE.Vector3(9, 7, 5),
+        });
+      }
+
+      light.position.y = 4.2;
+      light.intensity = 52;
+      g.add(light);
+      this.root.add(g);
+
+      this.effects.push({
+        group: g,
+        age: 0,
+        duration: 0.95,
+        light,
+        onUpdate: (dt, p) => {
+          mat.opacity = Math.max(0, 1 - p * 1.05);
+          coreMat.opacity = Math.max(0, 1 - p * 1.2);
+          groundRing.scale.setScalar(0.65 + p * 0.9);
+          light.intensity = 52 * (1 - p);
+          for (const sp of sparks) {
+            sp.mesh.position.addScaledVector(sp.vel, dt);
+            sp.vel.y -= 9.5 * dt;
+            sp.mesh.rotation.x += sp.spin.x * dt;
+          }
+        },
+      });
+      return;
+    }
+
+    if (type === 'consecrateRing' || type === 'waterParry' || type === 'oathAura') {
+      g.position.copy(origin);
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.94,
+      });
+      const whiteMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+      });
+
+      const ringA = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.1, 32), mat);
+      ringA.rotation.x = -Math.PI / 2;
+      ringA.position.y = 0.25;
+      g.add(ringA);
+
+      // Etched Hexagram Sacred Sigil inside the circle!
+      const tri1 = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.2, 3), whiteMat);
+      tri1.rotation.x = -Math.PI / 2;
+      tri1.position.y = 0.28;
+      g.add(tri1);
+      const tri2 = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.2, 3), whiteMat);
+      tri2.rotation.x = -Math.PI / 2;
+      tri2.rotation.z = Math.PI;
+      tri2.position.y = 0.29;
+      g.add(tri2);
+
+      // 24 ascending spirit/holy motes
+      const motes: THREE.Mesh[] = [];
+      const mGeo = new THREE.OctahedronGeometry(0.22, 0);
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const r = 1.5 + (i % 4) * 0.95;
+        const m = new THREE.Mesh(mGeo, i % 3 === 0 ? whiteMat : mat);
+        m.position.set(Math.cos(a) * r, (i % 5) * 0.35, Math.sin(a) * r);
+        g.add(m);
+        motes.push(m);
+      }
+
+      const duration = type === 'consecrateRing' ? 3.5 : 1.3;
+      light.position.y = 2.4;
+      g.add(light);
+      this.root.add(g);
+
+      this.effects.push({
+        group: g,
+        age: 0,
+        duration,
+        light,
+        onUpdate: (dt, p) => {
+          ringA.rotation.z += dt * 1.6;
+          tri1.rotation.z -= dt * 2.1;
+          tri2.rotation.z -= dt * 2.1;
+          const sc = type === 'consecrateRing' ? 1.0 + Math.sin(p * Math.PI * 5) * 0.04 : 0.72 + p * 0.9;
+          ringA.scale.setScalar(sc);
+          motes.forEach((m, idx) => {
+            m.position.y += dt * (1.8 + (idx % 3) * 0.6);
+            if (m.position.y > 4.2) m.position.y = 0.2;
+            m.rotation.y += dt * 4;
+          });
+          mat.opacity = p > 0.75 ? (1 - p) * 4.0 : 0.94;
+          whiteMat.opacity = mat.opacity * 0.85;
+          light.intensity = 28 * (1 - p * 0.65);
+        },
+      });
+      return;
+    }
+
+    // Sweeping Crescent Wave (vanguardCleave / cavalryArc)
+    g.position.copy(origin).add(new THREE.Vector3(0, 1.45, 0));
+    g.rotation.y = yaw;
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.96,
+    });
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.96,
+    });
+
+    const sweep = new THREE.Mesh(
+      new THREE.RingGeometry(2.2, 6.2, 28, 1, -Math.PI * 0.58, Math.PI * 1.16),
+      mat
+    );
+    sweep.rotation.x = -Math.PI / 2;
+    g.add(sweep);
+
+    const innerSweep = new THREE.Mesh(
+      new THREE.RingGeometry(3.8, 5.2, 28, 1, -Math.PI * 0.5, Math.PI),
+      coreMat
+    );
+    innerSweep.rotation.x = -Math.PI / 2;
+    innerSweep.position.y = 0.08;
+    g.add(innerSweep);
+
+    light.position.set(0, 1.8, 3.0);
+    g.add(light);
+    this.root.add(g);
+
+    this.effects.push({
+      group: g,
+      age: 0,
+      duration: 0.55,
+      light,
+      onUpdate: (_dt, p) => {
+        sweep.rotation.z = Math.PI * 0.1 + p * Math.PI * 0.85;
+        innerSweep.rotation.z = sweep.rotation.z;
+        sweep.scale.setScalar(0.82 + p * 0.55);
+        innerSweep.scale.setScalar(0.82 + p * 0.55);
+        mat.opacity = 1.0 - p;
+        coreMat.opacity = 1.0 - p * 1.1;
+        light.intensity = 32 * (1 - p);
+      },
+    });
+  }
+
+  public update(dt: number): void {
+    for (let i = this.effects.length - 1; i >= 0; i--) {
+      const fx = this.effects[i];
+      fx.age += dt;
+      const p = Math.min(1, fx.age / fx.duration);
+      fx.onUpdate(dt, p);
+      if (fx.age >= fx.duration) {
+        this.root.remove(fx.group);
+        this.effects.splice(i, 1);
+      }
+    }
+  }
+}
