@@ -338,6 +338,7 @@ export class GameEngine {
       this.isMounted = false;
       this.horseRig.saddleAnchor.remove(this.playerRig.root);
       this.scene.add(this.playerRig.root);
+      this.playerRig.root.scale.setScalar(CharacterRig.BASE_SCALE);
 
       const sideOffset = new THREE.Vector3(Math.cos(this.horseYaw), 0, -Math.sin(this.horseYaw)).multiplyScalar(1.9);
       this.playerPos.copy(this.horsePos).add(sideOffset);
@@ -376,7 +377,8 @@ export class GameEngine {
     this.autoMountOnArrive = false;
     this.scene.remove(this.playerRig.root);
     this.horseRig.saddleAnchor.add(this.playerRig.root);
-    this.playerRig.root.position.set(0, -0.26, 0.04);
+    this.playerRig.root.scale.setScalar(CharacterRig.BASE_SCALE / HorseRig.BASE_SCALE);
+    this.playerRig.root.position.set(0, -0.71, 0.02);
     this.playerRig.root.rotation.set(0, 0, 0);
     this.playerPos.copy(this.horsePos);
     this.playerYaw = this.horseYaw;

@@ -348,6 +348,93 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   lightAnchors.push({ x: toriiX, y: toriiY + 3.6, z: toriiZ + 1.0, color: 0xffb154, intensity: 16, distance: 24 });
   lightAnchors.push({ x: vx - 1, y: vy + 3.4, z: vz + 3, color: 0xffb354, intensity: 17, distance: 26 });
 
+  // 5B. Crimson Torii Village Defensive Timber Palisade Perimeter (keeps wild monsters out!)
+  const fenceGroup = new THREE.Group();
+  const buildVillageFenceSegment = (x1: number, z1: number, x2: number, z2: number) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const segLen = Math.hypot(dx, dz);
+    if (segLen < 0.5) return;
+    const yaw = Math.atan2(dx, dz);
+
+    // Continuous top & bottom timber rails + crimson top cap following mid-elevation slope
+    const midY = getTerrainHeight((x1 + x2) * 0.5, (z1 + z2) * 0.5);
+    const segPivot = new THREE.Group();
+    segPivot.position.set((x1 + x2) * 0.5, midY, (z1 + z2) * 0.5);
+    segPivot.rotation.y = yaw;
+
+    for (const ry of [0.62, 1.32]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.13, segLen), darkWoodMat);
+      rail.position.y = ry;
+      segPivot.add(rail);
+    }
+    const trimRail = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.10, segLen), redWoodMat);
+    trimRail.position.y = 1.66;
+    segPivot.add(trimRail);
+    fenceGroup.add(segPivot);
+
+    // Terrain-conforming timber posts & sharpened palisade stakes
+    const postCount = Math.max(2, Math.round(segLen / 2.6) + 1);
+    for (let p = 0; p < postCount; p++) {
+      const t = p / (postCount - 1);
+      const px = THREE.MathUtils.lerp(x1, x2, t);
+      const pz = THREE.MathUtils.lerp(z1, z2, t);
+      const py = getTerrainHeight(px, pz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.05, 6), darkWoodMat);
+      post.position.set(px, py + 1.0, pz);
+      fenceGroup.add(post);
+      const postCap = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.22, 6), redWoodMat);
+      postCap.position.set(px, py + 2.08, pz);
+      fenceGroup.add(postCap);
+    }
+
+    const stakeCount = Math.max(2, Math.floor(segLen / 0.62));
+    for (let s = 1; s < stakeCount; s++) {
+      const t = s / stakeCount;
+      const sx = THREE.MathUtils.lerp(x1, x2, t);
+      const sz = THREE.MathUtils.lerp(z1, z2, t);
+      const sy = getTerrainHeight(sx, sz);
+      const stake = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.56, 0.08), darkWoodMat);
+      stake.position.set(sx, sy + 0.78, sz);
+      stake.rotation.y = yaw;
+      fenceGroup.add(stake);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.24, 4), redWoodMat);
+      tip.position.set(sx, sy + 1.66, sz);
+      fenceGroup.add(tip);
+    }
+
+    const colSteps = Math.max(2, Math.ceil(segLen / 1.35));
+    for (let c = 0; c <= colSteps; c++) {
+      const t = c / colSteps;
+      obstacles.push({
+        x: THREE.MathUtils.lerp(x1, x2, t),
+        z: THREE.MathUtils.lerp(z1, z2, t),
+        radius: 0.82,
+      });
+    }
+  };
+
+  // Closed village fence perimeter leaving ONLY North Torii Gate (-35..-29.4) & East Footbridge (z=31.8..36.4) open
+  const villageFenceSpans: [number, number, number, number][] = [
+    [-65.0, 22.5, -35.0, 22.5], // North-West wall
+    [-29.2, 22.5, -28.2, 22.5], // North-East gate shoulder
+    [-28.2, 22.5, -29.4, 27.6], // East edge above mill
+    [-29.4, 27.6, -31.2, 31.8], // Connects cleanly to Footbridge north pier
+    [-31.6, 36.4, -33.2, 45.8], // East riverbank south of Footbridge
+    [-33.2, 45.8, -32.2, 57.5], // South-East riverbank corner
+    [-32.2, 57.5, -65.0, 57.5], // South perimeter
+    [-65.0, 57.5, -65.0, 22.5], // West perimeter
+  ];
+  for (const [fx1, fz1, fx2, fz2] of villageFenceSpans) {
+    buildVillageFenceSegment(fx1, fz1, fx2, fz2);
+  }
+  for (const bz of [31.6, 36.4]) {
+    const fl = createStoneLantern(stoneMat, shojiMat);
+    fl.position.set(-31.8, getTerrainHeight(-31.8, bz), bz);
+    fenceGroup.add(fl);
+  }
+  group.add(fenceGroup);
+
   // 6. Realistic Arching Bamboo Grove (segmented culms + feathery narrow bamboo-leaf sprigs)
   const bambooGrove = createBambooGrove(vx - 15.5, vz - 9.0, getTerrainHeight, 44);
   group.add(bambooGrove.group);

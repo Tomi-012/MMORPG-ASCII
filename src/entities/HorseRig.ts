@@ -275,6 +275,7 @@ function createChestCollarGeo(yCenter: number, halfHeight: number, radiusOffset:
  * - Contoured form-fitting saddles, harnesses & barding wrapping naturally around the equine coat
  */
 export class HorseRig {
+  public static readonly BASE_SCALE = 1.24;
   public root: THREE.Group;
   public saddleAnchor: THREE.Group;
   private bodyGroup: THREE.Group;
@@ -472,7 +473,7 @@ export class HorseRig {
     this.saddleAnchor.position.set(0, 0.40, 0.02);
     this.bodyGroup.add(this.saddleAnchor);
 
-    this.root.scale.setScalar(1.24);
+    this.root.scale.setScalar(HorseRig.BASE_SCALE);
   }
 
   private clearGroup(g: THREE.Group): void {

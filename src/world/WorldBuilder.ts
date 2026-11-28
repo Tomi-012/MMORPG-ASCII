@@ -30,6 +30,40 @@ export const SPIDER_LAIR_POS = new THREE.Vector3(11, 0.75, 32);
 export const SAKURA_GROVE_POS = new THREE.Vector3(-48, 1.0, -4);
 export const CITY_POS = new THREE.Vector3(-6, 1.05, 58);
 
+export const VILLAGE_SAFE_BOUNDS = {
+  minX: -65.5,
+  maxX: -28.0,
+  minZ: 22.2,
+  maxZ: 58.0,
+};
+
+export function isInVillageSafeZone(x: number, z: number, margin = 0): boolean {
+  const eastLimit = z > 36.2 ? -31.8 : VILLAGE_SAFE_BOUNDS.maxX;
+  return (
+    x >= VILLAGE_SAFE_BOUNDS.minX - margin &&
+    x <= eastLimit + margin &&
+    z >= VILLAGE_SAFE_BOUNDS.minZ - margin &&
+    z <= VILLAGE_SAFE_BOUNDS.maxZ + margin
+  );
+}
+
+export function pushOutOfVillageSafeZone(pos: THREE.Vector3, margin = 1.4): void {
+  if (!isInVillageSafeZone(pos.x, pos.z, margin)) return;
+  const minX = VILLAGE_SAFE_BOUNDS.minX - margin;
+  const maxX = (pos.z > 36.2 ? -31.8 : VILLAGE_SAFE_BOUNDS.maxX) + margin;
+  const minZ = VILLAGE_SAFE_BOUNDS.minZ - margin;
+  const maxZ = VILLAGE_SAFE_BOUNDS.maxZ + margin;
+  const dLeft = Math.abs(pos.x - minX);
+  const dRight = Math.abs(maxX - pos.x);
+  const dNorth = Math.abs(pos.z - minZ);
+  const dSouth = Math.abs(maxZ - pos.z);
+  const best = Math.min(dLeft, dRight, dNorth, dSouth);
+  if (best === dNorth) pos.z = minZ;
+  else if (best === dRight) pos.x = maxX;
+  else if (best === dSouth) pos.z = maxZ;
+  else pos.x = minX;
+}
+
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
@@ -560,22 +594,21 @@ export function buildTerrainAndProps(): WorldBuildResult {
     [-25.5, -5.5, 1.3, 'autumn'],
     [7.5, -12.0, 1.35, 'autumn'],
 
-    // SAKURA BLOSSOM GROVE (-48, -4) - 15 organically scattered Japanese cherry clusters around Pavilion (clear r < 5.4m & SE approach)
-    [-53.5, -10.5, 1.42, 'sakura'],
-    [-48.8, -11.6, 1.16, 'sakura'],
-    [-57.5, -6.2, 1.36, 'sakura'],
-    [-41.5, -10.2, 1.34, 'sakura'],
-    [-37.8, -6.4, 1.12, 'sakura'],
-    [-56.2, 0.8, 1.26, 'sakura'],
-    [-52.0, 4.8, 1.44, 'sakura'],
-    [-58.5, 6.5, 1.10, 'sakura'],
-    [-46.4, 6.2, 1.16, 'sakura'],
-    [-40.2, 4.2, 1.30, 'sakura'],
-    [-42.5, 10.2, 1.38, 'sakura'],
-    [-54.0, -16.5, 1.28, 'sakura'],
-    [-44.5, -15.8, 1.22, 'sakura'],
-    [-34.5, 0.5, 1.22, 'sakura'],
-    [-35.0, -12.5, 1.16, 'willow'],
+    // SAKURA BLOSSOM GROVE (-48, -4) - Organic North & Flank Japanese Cherry Clusters keeping South corridor wide open to Pavilion!
+    [-53.5, -11.2, 1.40, 'sakura'],
+    [-48.2, -12.6, 1.18, 'sakura'],
+    [-58.0, -7.8, 1.34, 'sakura'],
+    [-54.5, -17.2, 1.28, 'sakura'],
+    [-44.0, -16.4, 1.22, 'sakura'],
+    [-41.2, -10.8, 1.32, 'sakura'],
+    [-37.2, -7.0, 1.14, 'sakura'],
+    [-35.0, -12.8, 1.16, 'willow'],
+    [-56.8, -0.5, 1.24, 'sakura'],
+    [-59.2, 5.2, 1.30, 'sakura'],
+    [-56.0, 10.5, 1.15, 'sakura'],
+    [-37.8, 1.2, 1.20, 'sakura'],
+    [-34.2, -1.0, 1.24, 'sakura'],
+    [-37.5, 8.8, 1.22, 'sakura'],
     // Sakura framing Crimson Torii Village & North City Gate
     [-25, 20, 1.30, 'sakura'],
     [-12, 42, 1.28, 'sakura'],

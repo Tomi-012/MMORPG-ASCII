@@ -119,6 +119,7 @@ function createCurvedShieldGeo(height: number, width: number): THREE.BufferGeome
  * - Cached GPU materials & clean geometry disposal so class switches are instantaneous.
  */
 export class CharacterRig {
+  public static readonly BASE_SCALE = 1.44;
   public root: THREE.Group;
   private activeClassId: ClassId = 'samurai';
 
@@ -331,7 +332,7 @@ export class CharacterRig {
     this.root.add(this.auraRing);
 
     this.buildBaseBody('samurai');
-    this.root.scale.setScalar(1.44);
+    this.root.scale.setScalar(CharacterRig.BASE_SCALE);
   }
 
   private clearGroup(g: THREE.Group): void {
@@ -1395,12 +1396,12 @@ export class CharacterRig {
       this.neckPivot.rotation.set(-0.04 - moveMix * 0.05, 0, 0);
       this.headPivot.rotation.set(-0.04, Math.sin(time * 0.85) * 0.08 * (1 - moveMix), 0);
 
-      this.leftHip.rotation.set(-0.62, 0, -0.34);
-      this.rightHip.rotation.set(-0.62, 0, 0.34);
-      this.leftKnee.rotation.x = 0.70;
-      this.rightKnee.rotation.x = 0.70;
-      this.leftAnkle.rotation.x = -0.18;
-      this.rightAnkle.rotation.x = -0.18;
+      this.leftHip.rotation.set(-0.56, 0, -0.56);
+      this.rightHip.rotation.set(-0.56, 0, 0.56);
+      this.leftKnee.rotation.set(0.68, 0, 0.26);
+      this.rightKnee.rotation.set(0.68, 0, -0.26);
+      this.leftAnkle.rotation.x = -0.14;
+      this.rightAnkle.rotation.x = -0.14;
 
       this.leftShoulder.rotation.set(-0.46, 0.20, 0.07);
       this.leftElbow.rotation.x = -0.52;
@@ -1465,8 +1466,8 @@ export class CharacterRig {
       const idleHipBias = weightShift * 0.035;
       this.leftHip.rotation.set(THREE.MathUtils.lerp(-0.07 + idleHipBias, walkHipL, moveMix), 0, THREE.MathUtils.lerp(-0.035, 0, moveMix));
       this.rightHip.rotation.set(THREE.MathUtils.lerp(0.09 - idleHipBias, walkHipR, moveMix), 0, THREE.MathUtils.lerp(0.035, 0, moveMix));
-      this.leftKnee.rotation.x = THREE.MathUtils.lerp(0.08 + Math.max(0, idleHipBias) * 0.8, walkKneeL, moveMix);
-      this.rightKnee.rotation.x = THREE.MathUtils.lerp(0.07 + Math.max(0, -idleHipBias) * 0.8, walkKneeR, moveMix);
+      this.leftKnee.rotation.set(THREE.MathUtils.lerp(0.08 + Math.max(0, idleHipBias) * 0.8, walkKneeL, moveMix), 0, 0);
+      this.rightKnee.rotation.set(THREE.MathUtils.lerp(0.07 + Math.max(0, -idleHipBias) * 0.8, walkKneeR, moveMix), 0, 0);
       this.leftAnkle.rotation.x = THREE.MathUtils.lerp(-0.02, -sL * 0.22 - swingL * 0.16, moveMix);
       this.rightAnkle.rotation.x = THREE.MathUtils.lerp(0.02, -sR * 0.22 - swingR * 0.16, moveMix);
 

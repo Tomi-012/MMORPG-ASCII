@@ -4,11 +4,12 @@ import { getWorldTextures } from '../world/ProceduralTextures';
 import {
   CITY_POS,
   getEntityGroundY,
+  isInVillageSafeZone,
+  pushOutOfVillageSafeZone,
   RUINS_POS,
   SAKURA_GROVE_POS,
   SHOGUN_ALTAR_POS,
   SPIDER_LAIR_POS,
-  VILLAGE_POS,
 } from '../world/WorldBuilder';
 
 export type EnemyArchetype =
@@ -230,10 +231,10 @@ export class EnemyManager {
       });
     });
 
-    // 3. Dire Forest Wolves prowling Village woods, Sakura rim & southern road
+    // 3. Dire Forest Wolves prowling Northern Sakura approach, East Stream Woods & Southern road (strictly outside Village)
     const wolfCoords: [number, number][] = [
       [-18.0, 25.0],
-      [-34.0, 16.0],
+      [-34.0, 11.5],
       [19.0, 29.0],
     ];
     wolfCoords.forEach(([x, z], i) => {
@@ -254,9 +255,9 @@ export class EnemyManager {
       });
     });
 
-    // 4. Shadow Ronin near Sakura edge, Torii Village & Castle Ruins
+    // 4. Shadow Ronin near Sakura edge, East Stream Bridge Approach & Castle Ruins
     const roninCoords: [number, number][] = [
-      [VILLAGE_POS.x + 12, VILLAGE_POS.z - 6],
+      [-14.5, 31.0],
       [SAKURA_GROVE_POS.x + 15, SAKURA_GROVE_POS.z + 12],
       [RUINS_POS.x + 10, RUINS_POS.z + 10],
     ];
@@ -996,6 +997,7 @@ export class EnemyManager {
       if (push.lengthSq() > 0.001) {
         push.normalize().multiplyScalar(enemy.isBoss ? 0.6 : 1.4);
         enemy.pos.add(push);
+        pushOutOfVillageSafeZone(enemy.pos, 1.4);
         enemy.pos.y = getEntityGroundY(enemy.pos.x, enemy.pos.z);
       }
     }
@@ -1069,33 +1071,39 @@ export class EnemyManager {
 
       const distToPlayer = e.pos.distanceTo(playerPos);
       const distToHome = e.pos.distanceTo(e.homePos);
+      const playerInVillage = isInVillageSafeZone(playerPos.x, playerPos.z, 0.3);
       const aggroRange = e.isBoss ? 15.0 : e.archetype === 'wolf' ? 13.0 : 11.0;
       const attackRange = e.isBoss ? 4.8 : e.archetype === 'onmyoji' ? 7.0 : 3.2;
 
       let targetSpeed = 0;
       if (e.windupTimer > 0) {
-        e.windupTimer -= dt;
-        e.telegraphRing.visible = true;
-        const maxW = e.isBoss ? 0.95 : 0.65;
-        const pulse = 1.0 - e.windupTimer / maxW;
-        e.telegraphRing.scale.setScalar(0.5 + pulse * 0.6);
-
-        // Smooth face player during windup & animate weapon raise!
-        const dir = playerPos.clone().sub(e.pos);
-        const wantYaw = Math.atan2(dir.x, dir.z);
-        const diff = Math.atan2(Math.sin(wantYaw - e.yaw), Math.cos(wantYaw - e.yaw));
-        e.yaw += diff * Math.min(1, dt * 8);
-        e.mesh.rotation.y = e.yaw;
-
-        if (e.windupTimer <= 0) {
+        if (playerInVillage) {
+          e.windupTimer = 0;
           e.telegraphRing.visible = false;
-          e.attackCooldown = e.isBoss ? 2.5 : 2.0;
-          e.swingTimer = 0.36;
-          if (distToPlayer <= attackRange + 1.4) {
-            hits.push({ enemy: e, damage: e.atk });
+        } else {
+          e.windupTimer -= dt;
+          e.telegraphRing.visible = true;
+          const maxW = e.isBoss ? 0.95 : 0.65;
+          const pulse = 1.0 - e.windupTimer / maxW;
+          e.telegraphRing.scale.setScalar(0.5 + pulse * 0.6);
+
+          // Smooth face player during windup & animate weapon raise!
+          const dir = playerPos.clone().sub(e.pos);
+          const wantYaw = Math.atan2(dir.x, dir.z);
+          const diff = Math.atan2(Math.sin(wantYaw - e.yaw), Math.cos(wantYaw - e.yaw));
+          e.yaw += diff * Math.min(1, dt * 8);
+          e.mesh.rotation.y = e.yaw;
+
+          if (e.windupTimer <= 0) {
+            e.telegraphRing.visible = false;
+            e.attackCooldown = e.isBoss ? 2.5 : 2.0;
+            e.swingTimer = 0.36;
+            if (distToPlayer <= attackRange + 1.4) {
+              hits.push({ enemy: e, damage: e.atk });
+            }
           }
         }
-      } else if (distToPlayer < aggroRange && distToHome < 24.0) {
+      } else if (!playerInVillage && distToPlayer < aggroRange && distToHome < 24.0) {
         const dir = playerPos.clone().sub(e.pos);
         dir.y = 0;
         const wantYaw = Math.atan2(dir.x, dir.z);
@@ -1107,6 +1115,7 @@ export class EnemyManager {
           const speed = e.archetype === 'wolf' ? 5.8 : e.isBoss ? 3.8 : 4.3;
           dir.normalize().multiplyScalar(speed * dt);
           e.pos.add(dir);
+          pushOutOfVillageSafeZone(e.pos, 1.4);
           e.pos.y = getEntityGroundY(e.pos.x, e.pos.z);
           targetSpeed = speed;
         } else if (e.attackCooldown <= 0) {
@@ -1123,6 +1132,7 @@ export class EnemyManager {
           e.mesh.rotation.y = e.yaw;
           toPatrol.normalize().multiplyScalar(2.0 * dt);
           e.pos.add(toPatrol);
+          pushOutOfVillageSafeZone(e.pos, 1.4);
           e.pos.y = getEntityGroundY(e.pos.x, e.pos.z);
           targetSpeed = 2.0;
         }
