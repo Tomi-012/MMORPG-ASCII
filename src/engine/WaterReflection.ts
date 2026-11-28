@@ -50,7 +50,7 @@ export class WaterReflectionSystem {
         uWaterfallPosA: { value: new THREE.Vector2(-32.0, -36.0) },
         uWaterfallPosB: { value: new THREE.Vector2(-16.5, -38.5) },
         tMoonMap: { value: getWorldTextures().fullMoon },
-        uMoonWorldPos: { value: new THREE.Vector2(-4.8, -5.2) },
+        uMoonWorldPos: { value: new THREE.Vector2(-5.0, -5.2) },
       },
       vertexShader: /* glsl */ `
         uniform mat4 uReflectVP;
@@ -203,53 +203,52 @@ export class WaterReflectionSystem {
           // Deep obsidian mirror water base (keeps reflections and white rapids sharp!)
           vec3 deepWater = vec3(0.008, 0.015, 0.028);
 
-          // True 3D optical sky-ray reflection: R = reflect(viewDir, waterNormal)
-          vec3 viewDir = normalize(vWorldPos - cameraPosition);
-          float hRipple = sin(p.y * 9.0 - uTime * 2.5 + flowVal * 2.6) * 0.013
-                        + sin(p.y * 18.5 + p.x * 1.2 - uTime * 3.8) * 0.006;
-          float sideWave = cos(p.x * 3.8 + flowVal * 2.2 - uTime * 1.9) * 0.005;
-          vec3 reflNormal = normalize(vec3(
-            sideWave + hRipple * 0.85 + rippleDistort.x * 2.6,
-            1.0,
-            hRipple * 0.42 + rippleDistort.y * 2.6
-          ));
-          vec3 R = reflect(viewDir, reflNormal);
-
-          // World-anchored moon mirror image: fixed on the lake, never follows camera or player
-          float cosMoon = 1.0;
-          float moonAngRadius = 4.7;
+          // World-anchored moon mirror image: compensated Z-stretch renders a true 1:1 round full moon on lake
+          float moonRadiusX = 3.55;
+          float moonRadiusZ = moonRadiusX * 1.68;
           vec2 moonLocal = p - uMoonWorldPos;
-          float shear = sin(moonLocal.y * 5.5 - uTime * 1.6 + flowVal * 1.4) * 0.04
-                      + sin(moonLocal.y * 11.0 + uTime * 2.1) * 0.015;
-          vec2 moonUv = vec2((moonLocal.x + shear + rippleDistort.x * 5.0) / moonAngRadius,
-                             (-moonLocal.y + rippleDistort.y * 5.0) / (moonAngRadius * 0.80));
+          float shear = sin(moonLocal.y * 5.2 - uTime * 1.7 + flowVal * 1.4) * 0.055
+                      + sin(moonLocal.y * 10.5 + uTime * 2.2) * 0.02;
+          vec2 moonUv = vec2((moonLocal.x + shear + rippleDistort.x * 5.0) / moonRadiusX,
+                             (-moonLocal.y + rippleDistort.y * 5.0) / moonRadiusZ);
           float moonRad = length(moonUv);
 
           vec4 moonTexel = vec4(0.0);
           if (moonRad < 1.04) {
             moonTexel = texture2D(tMoonMap, moonUv * 0.5 + 0.5);
           }
-          // High-contrast lunar disc: bright white highlands, deep dark maria, crisp limb (like the reference)
+          // High-contrast lunar disc: bright crisp highlands vs deep stippled dark maria
           float lunarLum = dot(moonTexel.rgb, vec3(0.299, 0.587, 0.114));
-          float lunarTone = smoothstep(0.26, 0.74, lunarLum);
+          float lunarTone = smoothstep(0.26, 0.80, lunarLum);
           float lunarGrain = noise2D(moonUv * 46.0 + vec2(uTime * 0.05, 0.0));
-          vec3 lunarRgb = vec3(0.93, 0.96, 1.0) * (0.06 + lunarTone * 1.12) * (0.88 + 0.24 * lunarGrain);
-          float moonAlpha = smoothstep(0.25, 0.70, moonTexel.a);
-          float rippleTransmission = 0.93 + 0.07 * sin(moonLocal.y * 9.0 - uTime * 2.4 + fineFlow * 2.0);
+          vec3 lunarRgb = vec3(0.94, 0.97, 1.0) * (0.04 + lunarTone * 1.10) * (0.86 + 0.24 * lunarGrain);
+          float moonAlpha = smoothstep(0.22, 0.68, moonTexel.a);
+          float rippleTransmission = 0.92 + 0.08 * sin(moonLocal.y * 8.5 - uTime * 2.4 + fineFlow * 2.0);
           vec3 moonDiscCol = lunarRgb * (moonAlpha * rippleTransmission);
-          float moonHalo = exp(-moonRad * 1.75) * 0.10;
+          float moonHalo = exp(-moonRad * 1.75) * 0.12;
 
-          // Reflected cloud bands in world space: grainy horizontal streaks above, beside and across the moon
-          vec2 cq = moonLocal;
-          float cDrift = uTime * 0.10;
-          float cn = fbm(vec2(cq.x * 0.17 - cDrift, cq.y * 0.85));
-          float cGrain = noise2D(vec2(cq.x * 3.4 - cDrift * 4.0, cq.y * 5.6));
-          float band1 = exp(-pow((cq.y + 5.9 + sin(cq.x * 0.28) * 0.5) / 1.05, 2.0)) * exp(-pow((cq.x + 3.8) / 9.5, 2.0));
-          float band2 = exp(-pow((cq.y + 0.9) / 0.85, 2.0)) * exp(-pow((cq.x + 7.0) / 7.5, 2.0));
-          float band3 = exp(-pow((cq.y - 4.6 - cq.x * 0.10) / 1.35, 2.0)) * exp(-pow((cq.x - 0.8) / 10.0, 2.0));
-          float cloudBands = clamp(band1 + band2 * 0.9 + band3, 0.0, 1.2);
-          float cloudWisp = clamp(smoothstep(0.28, 0.64, cn * 0.85 + cGrain * 0.32) * cloudBands, 0.0, 1.0);
-          float silverLining = 0.0;
+          // Wind-driven multi-layer sky cloud field drifting over ALL water (lake + rivers + plunge pool)
+          vec2 windDir = normalize(vec2(1.0, 0.28));
+          vec2 windPerp = vec2(-windDir.y, windDir.x);
+          float gust = uTime * 1.15 + sin(uTime * 0.11) * 2.2 + sin(uTime * 0.04) * 3.5;
+          vec2 windOff = windDir * gust;
+
+          // Low billowy cumulus layer morphing organically along wind vector
+          vec2 qa = vec2(dot(p - windOff * 0.9, windDir) * 0.045, dot(p, windPerp) * 0.095);
+          vec2 warpA = vec2(fbm(qa * 1.4 + uTime * 0.014), fbm(qa * 1.4 + vec2(7.1, 2.3) - uTime * 0.010)) - 0.5;
+          float cvA = fbm(qa + warpA * 1.1);
+
+          // Faster upper streaky cirrus wisps for authentic depth parallax
+          vec2 qb = vec2(dot(p - windOff * 1.6, windDir) * 0.028, dot(p, windPerp) * 0.17);
+          float cvB = fbm(qb + vec2(3.3, -1.7) + warpA * 0.6);
+
+          float coverage = 0.50 + 0.05 * sin(uTime * 0.045);
+          float densA = smoothstep(coverage, coverage + 0.17, cvA);
+          float densB = smoothstep(0.54, 0.72, cvB) * 0.68;
+          float cGrain = noise2D(vec2(dot(p - windOff, windDir) * 3.4, dot(p, windPerp) * 5.6));
+          float cloudWisp = clamp(max(densA, densB) * (0.78 + 0.22 * cGrain), 0.0, 1.0);
+          float nearMoon = exp(-moonRad * 0.90);
+          float silverLining = smoothstep(0.12, 0.45, cloudWisp) * (1.0 - smoothstep(0.55, 0.95, cloudWisp)) * nearMoon * 0.44;
 
           // Channel-fitted curvilinear river filaments parallel to banks + calm Mirror Lake core
           float gCenter = -45.0 + (p.y + 38.0) * 0.48 + sin(p.y * 0.08) * 2.2;
@@ -322,19 +321,20 @@ export class WaterReflectionSystem {
 
           // Liquid moonlight glitter path + foreground object reflection occlusion
           float glitterPath =
-            exp(-pow(moonLocal.x / (moonAngRadius * 1.1), 2.0)) *
-            smoothstep(-moonAngRadius * 0.8, moonAngRadius * 0.6, moonLocal.y) *
+            exp(-pow(moonLocal.x / (moonRadiusX * 1.15), 2.0)) *
+            smoothstep(-moonRadiusZ * 0.7, moonRadiusZ * 0.6, moonLocal.y) *
             exp(-max(moonLocal.y, 0.0) * 0.12) *
-            smoothstep(0.45, 0.96, abs(advWaveA)) * 0.20 * step(0.0, cosMoon);
+            smoothstep(0.45, 0.96, abs(advWaveA)) * 0.22;
           float riverMoonGlint = clamp(inWestStream + inEastStream, 0.0, 1.0) * smoothstep(0.62, 0.90, fineFlow) * 0.14;
 
           float reflObjLuma = max(reflCol.r, max(reflCol.g, reflCol.b));
           float skyMask = 1.0 - smoothstep(0.025, 0.12, reflObjLuma);
+          float calmWater = 1.0 - clamp(rockFoam * 0.65 + currentStreaks * 0.40, 0.0, 0.80);
 
           vec3 waterCol = deepWater;
           vec3 moonCol = moonDiscCol + vec3(0.84, 0.90, 0.98) * moonHalo;
-          vec3 cloudGrey = vec3(0.80, 0.84, 0.90) * (0.60 + 0.40 * cGrain);
-          vec3 skyReflection = (moonCol * (1.0 - cloudWisp * 0.55) + cloudGrey * cloudWisp * 0.78 + vec3(0.78, 0.86, 0.96) * glitterPath) * skyMask;
+          vec3 cloudGrey = mix(vec3(0.46, 0.52, 0.62), vec3(0.86, 0.90, 0.96), nearMoon * 0.78) * (0.68 + 0.32 * cGrain);
+          vec3 skyReflection = (moonCol * (1.0 - cloudWisp * 0.56) + cloudGrey * cloudWisp * 0.76 + vec3(0.84, 0.90, 0.98) * silverLining + vec3(0.78, 0.86, 0.96) * glitterPath) * skyMask * calmWater;
 
           waterCol += skyReflection * uReflectionEnabled;
           waterCol += vec3(0.78, 0.86, 0.96) * riverMoonGlint * uReflectionEnabled;

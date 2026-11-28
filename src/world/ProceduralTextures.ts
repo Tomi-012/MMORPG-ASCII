@@ -307,21 +307,21 @@ function createFullMoonTexture(): THREE.CanvasTexture {
     }
   };
 
-  // Near-Side Lunar Maria positioned faithfully across the lunar disc
-  paintMottledMare(0.29, 0.45, 0.15, 0.21, -0.25, '#4c596e', 18, 0.62); // Oceanus Procellarum
-  paintMottledMare(0.37, 0.31, 0.135, 0.125, 0.18, '#414d61', 16, 0.72); // Mare Imbrium
-  paintMottledMare(0.46, 0.16, 0.14, 0.036, 0.06, '#505e75', 10, 0.55); // Mare Frigoris
-  paintMottledMare(0.58, 0.33, 0.095, 0.09, 0.12, '#434f63', 12, 0.72); // Mare Serenitatis
-  paintMottledMare(0.65, 0.48, 0.115, 0.10, -0.32, '#455166', 14, 0.68); // Mare Tranquillitatis
-  paintMottledMare(0.75, 0.57, 0.075, 0.095, 0.35, '#4b586d', 10, 0.62); // Mare Fecunditatis
-  paintMottledMare(0.66, 0.63, 0.062, 0.055, -0.2, '#4e5b72', 8, 0.58); // Mare Nectaris
-  paintMottledMare(0.81, 0.39, 0.046, 0.060, 0.1, '#3d485c', 7, 0.78); // Mare Crisium
-  paintMottledMare(0.39, 0.67, 0.09, 0.082, -0.3, '#526078', 11, 0.56); // Mare Nubium
-  paintMottledMare(0.26, 0.65, 0.062, 0.058, 0.2, '#48556a', 8, 0.64); // Mare Humorum
+  // Near-Side Lunar Maria positioned faithfully across the lunar disc (high-contrast basalt plains)
+  paintMottledMare(0.29, 0.45, 0.15, 0.21, -0.25, '#242d3d', 18, 0.84); // Oceanus Procellarum
+  paintMottledMare(0.37, 0.31, 0.135, 0.125, 0.18, '#1d2534', 16, 0.88); // Mare Imbrium
+  paintMottledMare(0.46, 0.16, 0.14, 0.036, 0.06, '#293345', 10, 0.72); // Mare Frigoris
+  paintMottledMare(0.58, 0.33, 0.095, 0.09, 0.12, '#1e2736', 12, 0.86); // Mare Serenitatis
+  paintMottledMare(0.65, 0.48, 0.115, 0.10, -0.32, '#1e2736', 14, 0.88); // Mare Tranquillitatis
+  paintMottledMare(0.75, 0.57, 0.075, 0.095, 0.35, '#242e40', 10, 0.82); // Mare Fecunditatis
+  paintMottledMare(0.66, 0.63, 0.062, 0.055, -0.2, '#283244', 8, 0.78); // Mare Nectaris
+  paintMottledMare(0.81, 0.39, 0.046, 0.060, 0.1, '#1a212e', 7, 0.92); // Mare Crisium
+  paintMottledMare(0.39, 0.67, 0.09, 0.082, -0.3, '#263042', 11, 0.80); // Mare Nubium
+  paintMottledMare(0.26, 0.65, 0.062, 0.058, 0.2, '#222b3b', 8, 0.84); // Mare Humorum
 
   // Bright Montes Apenninus & highland ridge framing Mare Imbrium & Serenitatis
   ctx.save();
-  ctx.strokeStyle = 'rgba(236, 243, 255, 0.52)';
+  ctx.strokeStyle = 'rgba(242, 247, 255, 0.68)';
   ctx.lineWidth = 10;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -338,12 +338,12 @@ function createFullMoonTexture(): THREE.CanvasTexture {
     const y = cy + Math.sin(a) * rad;
     const cr = 1.8 + Math.pow(rng(), 2.2) * 11.5;
 
-    ctx.fillStyle = 'rgba(54, 65, 84, 0.28)';
+    ctx.fillStyle = 'rgba(26, 33, 46, 0.42)';
     ctx.beginPath();
     ctx.arc(x, y, cr, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(242, 247, 255, 0.32)';
+    ctx.strokeStyle = 'rgba(248, 251, 255, 0.42)';
     ctx.lineWidth = Math.max(1, cr * 0.22);
     ctx.beginPath();
     ctx.arc(x, y, cr, -Math.PI * 0.85, Math.PI * 0.15);
