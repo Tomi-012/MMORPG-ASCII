@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WATER_LEVEL } from '../engine/WaterReflection';
+import { getRockVariant } from './OrganicNature';
 import { getWorldTextures } from './ProceduralTextures';
 import { WATERFALL_POS, WATERFALL_SIDE_POS } from './WorldBuilder';
 
@@ -15,13 +16,19 @@ interface DropParticle {
   isSide: boolean;
 }
 
+interface RiverStreakParticle {
+  progress: number;
+  speed: number;
+  laneOffset: number;
+  lengthScale: number;
+  branch: number;
+}
+
 /**
- * Grand Twin-Tier Volumetric Waterfall Gorge (Reference 1 amplified!):
- * - Main 14m Grand Waterfall at (-32, -36) + Side Emerald Cascade at (-16.5, -38.5)
- * - Textured dark wet rock cliff amphitheater + split protruding wet boulders
- * - Thick mossy green overhang ledges draped across the cliff mid-tier
- * - Vermilion Lakeside Torii Gate standing directly in the misty shallow plunge pool
- * - 340 animated falling droplet streaks + swirling glowing plunge mist clouds
+ * Grand Twin-Tier Volumetric Waterfall Gorge & Actively Flowing Surface River Rapids:
+ * - Craggy faceted stratified wet cliffs & split cascade boulders (zero smooth egg blobs)
+ * - Cascading dual waterfalls + swirling plunge mist + Vermilion Water Torii Gate
+ * - 340 falling droplets + 180 flowing 3D river surface foam-flecks streaming downstream
  */
 export class WaterfallSystem {
   public group: THREE.Group;
@@ -29,6 +36,8 @@ export class WaterfallSystem {
   private mistMat: THREE.ShaderMaterial;
   private dropMesh: THREE.InstancedMesh;
   private drops: DropParticle[] = [];
+  private flowMesh: THREE.InstancedMesh;
+  private flowParticles: RiverStreakParticle[] = [];
   private dummy = new THREE.Object3D();
   private rippleTimer = 0;
 
@@ -40,18 +49,20 @@ export class WaterfallSystem {
     const sx = WATERFALL_SIDE_POS.x;
     const sz = WATERFALL_SIDE_POS.z;
 
-    // 1. Terraced wet cliff boulders with wetCliff procedural texture (crisp organic letters!)
+    // 1. Craggy faceted stratified wet cliff rocks
     const wetRockMat = new THREE.MeshStandardMaterial({
-      color: 0x4c5a6e,
+      color: 0xa8b8c8,
+      vertexColors: true,
       map: textures.wetCliff,
-      roughness: 0.42,
-      metalness: 0.22,
+      roughness: 0.44,
+      metalness: 0.16,
     });
     const darkRockMat = new THREE.MeshStandardMaterial({
-      color: 0x313c4c,
+      color: 0x6f7f94,
+      vertexColors: true,
       map: textures.wetCliff,
       roughness: 0.62,
-      metalness: 0.14,
+      metalness: 0.12,
     });
 
     const cliffBlocks: [number, number, number, number, number, number][] = [
@@ -65,37 +76,37 @@ export class WaterfallSystem {
       // Right flank past Side Falls
       [sx + 6.8, 5.6, sz + 0.2, 5.2, 6.4, 4.5],
       [sx + 8.8, 2.5, sz + 3.2, 4.0, 3.4, 3.8],
-      // Protruding split boulders INSIDE the main cascade (Reference 1!)
-      [wx - 3.0, 5.8, wz + 1.2, 2.4, 2.5, 2.2],
-      [wx + 2.8, 6.2, wz + 1.0, 2.5, 2.8, 2.1],
-      [wx - 0.3, 2.2, wz + 1.8, 2.3, 1.8, 1.9],
-      [wx - 4.4, 1.6, wz + 2.3, 1.9, 1.5, 1.7],
+      // Protruding split crags inside the main cascade
+      [wx - 3.0, 5.8, wz + 1.2, 2.3, 2.4, 2.1],
+      [wx + 2.8, 6.2, wz + 1.0, 2.4, 2.7, 2.0],
+      [wx - 0.3, 2.2, wz + 1.8, 2.2, 1.7, 1.8],
+      [wx - 4.4, 1.6, wz + 2.3, 1.8, 1.4, 1.6],
       // High back ridge crest
       [wx + 4.0, 11.8, wz - 3.2, 22.0, 5.4, 4.8],
     ];
 
-    const boulderGeo = new THREE.DodecahedronGeometry(1, 1);
     cliffBlocks.forEach(([x, y, z, scx, scy, scz], i) => {
-      const m = new THREE.Mesh(boulderGeo, i % 2 === 0 ? wetRockMat : darkRockMat);
+      const m = new THREE.Mesh(getRockVariant(i, false), i % 2 === 0 ? wetRockMat : darkRockMat);
       m.position.set(x, y, z);
       m.scale.set(scx, scy, scz);
       m.rotation.set(i * 0.42, i * 0.85, i * 0.18);
       this.group.add(m);
     });
 
-    // 2. Lush Mossy Overhang Ledges draped across both waterfalls (Reference 1 green band!)
-    const mossMat = new THREE.MeshStandardMaterial({ color: 0x45803d, roughness: 0.82 });
-    const brightMossMat = new THREE.MeshStandardMaterial({ color: 0x72b358, roughness: 0.76 });
+    // 2. Jagged craggy mossy cliff ledges (restrained emerald tone so zero glare)
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x2d5e2b, roughness: 0.84 });
+    const brightMossMat = new THREE.MeshStandardMaterial({ color: 0x447d39, roughness: 0.78 });
 
     for (let i = 0; i < 38; i++) {
       const t = i / 37;
       const mx = wx - 11.0 + t * 34.0;
       const my = 5.4 + Math.sin(t * Math.PI * 4) * 0.75 + (i % 3) * 0.22;
       const mz = wz + 2.15 + Math.cos(t * Math.PI * 3) * 0.55;
-      const tuft = new THREE.Mesh(boulderGeo, i % 3 === 0 ? brightMossMat : mossMat);
+      const tuft = new THREE.Mesh(getRockVariant(i + 3, false), i % 3 === 0 ? brightMossMat : mossMat);
       tuft.position.set(mx, my, mz);
-      const s = 0.85 + (i % 4) * 0.25;
-      tuft.scale.set(s * 1.45, s * 0.72, s * 0.95);
+      const s = 0.76 + (i % 4) * 0.22;
+      tuft.scale.set(s * 1.4, s * 0.54, s * 0.92);
+      tuft.rotation.set(0, i * 0.9, 0);
       this.group.add(tuft);
     }
 
@@ -132,13 +143,13 @@ export class WaterfallSystem {
 
           float edgeFade = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
           float bottomFoam = smoothstep(0.35, 0.0, vUv.y);
-          float midSplash = exp(-pow((vUv.y - 0.44) * 7.5, 2.0)) * 0.72;
+          float midSplash = exp(-pow((vUv.y - 0.44) * 7.5, 2.0)) * 0.65;
 
-          float alpha = clamp((streak * 0.78 + bottomFoam * 0.9 + midSplash) * edgeFade, 0.0, 0.98);
+          float alpha = clamp((streak * 0.72 + bottomFoam * 0.82 + midSplash) * edgeFade, 0.0, 0.92);
           vec3 waterTint = mix(
-            vec3(0.55, 0.70, 0.86),
-            vec3(0.98, 0.99, 1.0),
-            clamp(streak * 0.62 + bottomFoam + midSplash, 0.0, 1.0)
+            vec3(0.45, 0.60, 0.78),
+            vec3(0.90, 0.94, 0.98),
+            clamp(streak * 0.60 + bottomFoam + midSplash, 0.0, 1.0)
           );
           gl_FragColor = vec4(waterTint, alpha);
         }
@@ -146,11 +157,9 @@ export class WaterfallSystem {
     });
 
     const curtains: [number, number, number, number, number][] = [
-      // Main grand falls (3 layered curtains for volumetric depth)
       [wx, 6.8, wz + 1.55, 11.4, 13.8],
       [wx - 4.8, 5.6, wz + 2.2, 4.6, 11.4],
       [wx + 4.8, 5.8, wz + 2.15, 4.5, 11.8],
-      // Side emerald waterfall
       [sx, 5.2, sz + 1.5, 6.2, 10.6],
     ];
     for (const [cx, cy, cz, w, h] of curtains) {
@@ -160,7 +169,7 @@ export class WaterfallSystem {
       this.group.add(mesh);
     }
 
-    // 4. Swirling luminous plunge-pool mist clouds
+    // 4. Gentle swirling plunge-pool mist clouds
     this.mistMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -183,18 +192,18 @@ export class WaterfallSystem {
           float r = length(p);
           float swirl = sin(p.x * 5.2 + uTime * 2.2) * cos(p.y * 4.8 - uTime * 1.8) * 0.25 + 0.75;
           float mask = smoothstep(1.0, 0.1, r) * swirl;
-          vec3 col = mix(vec3(0.62, 0.74, 0.88), vec3(0.98, 0.99, 1.0), smoothstep(0.8, 0.1, r));
-          gl_FragColor = vec4(col, mask * 0.65);
+          vec3 col = mix(vec3(0.50, 0.64, 0.78), vec3(0.86, 0.92, 0.98), smoothstep(0.8, 0.1, r));
+          gl_FragColor = vec4(col, mask * 0.42);
         }
       `,
     });
 
     const mistPositions: [number, number, number, number][] = [
-      [wx, 1.35, wz + 3.2, 14.0],
-      [wx - 4.8, 1.05, wz + 3.8, 9.2],
-      [wx + 4.8, 1.1, wz + 3.6, 8.8],
-      [wx, 5.4, wz + 2.6, 10.4],
-      [sx, 1.0, sz + 2.8, 8.5],
+      [wx, 1.35, wz + 3.2, 13.0],
+      [wx - 4.8, 1.05, wz + 3.8, 8.6],
+      [wx + 4.8, 1.1, wz + 3.6, 8.2],
+      [wx, 5.4, wz + 2.6, 9.6],
+      [sx, 1.0, sz + 2.8, 8.0],
     ];
     for (const [mx, my, mz, s] of mistPositions) {
       const mist = new THREE.Mesh(new THREE.PlaneGeometry(s, s * 0.56), this.mistMat);
@@ -203,12 +212,12 @@ export class WaterfallSystem {
       this.group.add(mist);
     }
 
-    // 5. Vermilion Water Torii Gate standing ankle-deep near Waterfall Plunge Pool!
+    // 5. Vermilion Water Torii Gate standing ankle-deep near Waterfall Plunge Pool
     const torii = new THREE.Group();
     torii.position.set(-28.0, 0, -23.5);
     torii.rotation.y = 0.28;
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xb83630, roughness: 0.52 });
-    const blackCapMat = new THREE.MeshStandardMaterial({ color: 0x242a34, roughness: 0.65 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xa8322c, roughness: 0.52 });
+    const blackCapMat = new THREE.MeshStandardMaterial({ color: 0x202630, roughness: 0.65 });
     for (const side of [-2.4, 2.4]) {
       const colMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 6.2, 8), redMat);
       colMesh.position.set(side, 3.0, 0);
@@ -222,16 +231,16 @@ export class WaterfallSystem {
     torii.add(nuki);
     const plaque = new THREE.Mesh(
       new THREE.BoxGeometry(0.75, 1.0, 0.16),
-      new THREE.MeshStandardMaterial({ color: 0xf0bc5e, emissive: 0x805410, emissiveIntensity: 0.6 })
+      new THREE.MeshStandardMaterial({ color: 0xe6b252, emissive: 0x6b450c, emissiveIntensity: 0.45 })
     );
     plaque.position.y = 5.55;
     torii.add(plaque);
     this.group.add(torii);
 
-    // 6. 340 Instanced Cascading Water Droplets & Mist Sparkles
+    // 6. 340 Instanced Cascading Water Droplets
     const dropCount = 340;
-    const dropGeo = new THREE.BoxGeometry(0.12, 0.65, 0.12);
-    const dropMat = new THREE.MeshBasicMaterial({ color: 0xf0f8ff });
+    const dropGeo = new THREE.BoxGeometry(0.11, 0.62, 0.11);
+    const dropMat = new THREE.MeshBasicMaterial({ color: 0xe2effc });
     this.dropMesh = new THREE.InstancedMesh(dropGeo, dropMat, dropCount);
     this.dropMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
@@ -255,12 +264,37 @@ export class WaterfallSystem {
     }
     this.group.add(this.dropMesh);
 
-    // Bright moonlight pool illumination so the waterfall & horse shimmer vividly in ASCII
-    const wfLightA = new THREE.PointLight(0xcbe2fa, 34, 38, 1.35);
+    // 7. 180 Animated 3D River-Surface Foam Streaks actively gliding downstream!
+    const flowCount = 180;
+    const flowGeo = new THREE.PlaneGeometry(0.14, 1.45);
+    flowGeo.rotateX(-Math.PI / 2);
+    const flowMat = new THREE.MeshBasicMaterial({
+      color: 0xd4e8fa,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    this.flowMesh = new THREE.InstancedMesh(flowGeo, flowMat, flowCount);
+    this.flowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.flowMesh.renderOrder = 3;
+
+    for (let i = 0; i < flowCount; i++) {
+      this.flowParticles.push({
+        progress: Math.random(),
+        speed: 0.065 + Math.random() * 0.055,
+        laneOffset: (Math.random() * 2 - 1) * 7.8,
+        lengthScale: 0.65 + Math.random() * 0.95,
+        branch: i % 3 === 0 ? 1 : 0,
+      });
+    }
+    this.group.add(this.flowMesh);
+
+    // Balanced moonlight illumination over waterfall plunges without washing out surrounding grass
+    const wfLightA = new THREE.PointLight(0xc4ddf5, 14, 34, 1.35);
     wfLightA.position.set(wx, 6.8, wz + 6.5);
     this.group.add(wfLightA);
 
-    const wfLightB = new THREE.PointLight(0xb2d8f2, 22, 28, 1.45);
+    const wfLightB = new THREE.PointLight(0xa8cce8, 9, 24, 1.45);
     wfLightB.position.set(sx, 5.5, sz + 5.0);
     this.group.add(wfLightB);
   }
@@ -294,6 +328,32 @@ export class WaterfallSystem {
       this.dropMesh.setMatrixAt(i, this.dummy.matrix);
     }
     this.dropMesh.instanceMatrix.needsUpdate = true;
+
+    // Update 180 gliding river surface foam filaments along curving stream path
+    for (let i = 0; i < this.flowParticles.length; i++) {
+      const fp = this.flowParticles[i];
+      fp.progress = (fp.progress + fp.speed * dt) % 1.0;
+      const t = fp.progress;
+
+      const startX = fp.branch === 1 ? -16.8 : -31.5;
+      const startZ = fp.branch === 1 ? -34.5 : -32.0;
+      const pz = THREE.MathUtils.lerp(startZ, 18.0, t);
+      const streamCenterX =
+        THREE.MathUtils.lerp(startX, -9.5, Math.pow(t, 0.85)) + Math.sin(t * Math.PI * 2.4) * 2.1;
+      const px = streamCenterX + fp.laneOffset * (0.45 + t * 0.75);
+
+      const tangentX = (-9.5 - startX) * 0.85 + Math.cos(t * Math.PI * 2.4) * 5.0;
+      const tangentZ = 18.0 - startZ;
+      const yaw = Math.atan2(tangentX, tangentZ);
+
+      const fade = Math.sin(t * Math.PI);
+      this.dummy.position.set(px, WATER_LEVEL + 0.032, pz);
+      this.dummy.rotation.set(0, yaw, 0);
+      this.dummy.scale.set(0.85, 1.0, fp.lengthScale * (0.4 + fade * 0.9));
+      this.dummy.updateMatrix();
+      this.flowMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.flowMesh.instanceMatrix.needsUpdate = true;
 
     this.rippleTimer += dt;
     if (this.rippleTimer > 0.36 && onSpawnRipple) {

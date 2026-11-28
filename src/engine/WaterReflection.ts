@@ -2,13 +2,15 @@ import * as THREE from 'three';
 
 export const WATER_LEVEL = 0.0;
 const MAX_RIPPLES = 32;
+const MAX_BOULDERS = 14;
 
 /**
- * High-resolution planar water reflection & fluid simulation shader modeled after References 1, 2, 6, 7 & 8:
- * - Crisp upside-down planar reflections of characters, horses, autumn trees, waterfall, sanctuary lanterns & skills
- * - Luminous cratered Full Moon & drifting misty clouds reflected directly inside the dark obsidian mirror lake (Ref 1!)
- * - Swirling white river-current foam & curling eddies flowing around submerged boulders (Ref 6 & 7!)
- * - 32 active concentric circular footstep/hoof/skill ripple rings (Ref 2!)
+ * High-resolution planar water reflection & advected flowing river simulation:
+ * - Deep obsidian mirror water eliminating milky glare
+ * - Dual-phase flow-map advection streaming continuously from Twin Waterfalls through Mirror Lake
+ * - Upstream impact foam collars & twin trailing V-wakes curling realistically around river boulders
+ * - Crisp planar reflections (characters, horses, autumn trees, waterfall, sanctuaries, Full Moon & clouds)
+ * - 32 active concentric circular footstep/hoof/skill ripple rings
  */
 export class WaterReflectionSystem {
   public mesh: THREE.Mesh;
@@ -17,6 +19,7 @@ export class WaterReflectionSystem {
   private material: THREE.ShaderMaterial;
   private clipPlane: THREE.Plane;
   private ripples: THREE.Vector4[];
+  private boulders: THREE.Vector4[];
   private rippleCursor = 0;
 
   constructor(size = 195) {
@@ -27,10 +30,11 @@ export class WaterReflectionSystem {
       depthBuffer: true,
     });
 
-    this.reflectCamera = new THREE.PerspectiveCamera(32, 1, 0.5, 290);
+    this.reflectCamera = new THREE.PerspectiveCamera(30, 1, 0.5, 290);
     this.clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.14);
 
     this.ripples = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -999, 0));
+    this.boulders = Array.from({ length: MAX_BOULDERS }, () => new THREE.Vector4(0, 0, 0, 0));
 
     this.material = new THREE.ShaderMaterial({
       transparent: true,
@@ -41,6 +45,7 @@ export class WaterReflectionSystem {
         uTime: { value: 0 },
         uReflectionEnabled: { value: 1.0 },
         uRipples: { value: this.ripples },
+        uBoulders: { value: this.boulders },
         uWaterfallPosA: { value: new THREE.Vector2(-32.0, -36.0) },
         uWaterfallPosB: { value: new THREE.Vector2(-16.5, -38.5) },
         uMoonReflectPos: { value: new THREE.Vector2(-9.5, 4.5) },
@@ -64,6 +69,7 @@ export class WaterReflectionSystem {
         uniform float uTime;
         uniform float uReflectionEnabled;
         uniform vec4 uRipples[${MAX_RIPPLES}];
+        uniform vec4 uBoulders[${MAX_BOULDERS}];
         uniform vec2 uWaterfallPosA;
         uniform vec2 uWaterfallPosB;
         uniform vec2 uMoonReflectPos;
@@ -93,19 +99,52 @@ export class WaterReflectionSystem {
           float a = 0.5;
           for (int i = 0; i < 4; i++) {
             v += a * noise2D(p);
-            p *= 2.05;
+            p *= 2.04;
             a *= 0.5;
           }
           return v;
         }
 
+        vec2 getRiverFlow(vec2 p) {
+          vec2 dA = p - uWaterfallPosA;
+          vec2 dB = p - uWaterfallPosB;
+          float distA = length(dA);
+          float distB = length(dB);
+          vec2 jetA = (distA > 0.01 ? dA / distA : vec2(0.0, 1.0)) * exp(-distA * 0.085);
+          vec2 jetB = (distB > 0.01 ? dB / distB : vec2(0.0, 1.0)) * exp(-distB * 0.095) * 0.72;
+          vec2 stream = vec2(0.36 + sin(p.y * 0.075) * 0.22, 0.92);
+          return normalize(stream + jetA * 1.45 + jetB * 1.15);
+        }
+
         void main() {
           vec2 projUv = (vReflectClip.xy / max(vReflectClip.w, 0.0001)) * 0.5 + 0.5;
+          vec2 p = vWorldPos.xz;
 
-          // Flowing water ripple distortion
-          float waveA = sin(vWorldPos.z * 5.6 + uTime * 2.6 + sin(vWorldPos.x * 1.4) * 1.8);
-          float waveB = cos(vWorldPos.x * 4.2 - uTime * 1.9 + vWorldPos.z * 2.3);
-          vec2 distort = vec2(waveA * 0.0055 + waveB * 0.0028, waveB * 0.0022);
+          // Continuous downstream river velocity field + flow-aligned coordinates
+          vec2 flowDir = getRiverFlow(p);
+          vec2 flowPerp = vec2(-flowDir.y, flowDir.x);
+          float along = dot(p, flowDir);
+          float across = dot(p, flowPerp);
+          float meander = sin(along * 0.16 + sin(across * 0.12)) * 0.65;
+          vec2 flowCoord = vec2((across + meander) * 1.45, along * 0.25);
+
+          // Dual-phase flow-map advection: features visibly stream downstream from waterfalls
+          float p0 = fract(uTime * 0.52);
+          float p1 = fract(uTime * 0.52 + 0.5);
+          float blend = abs(2.0 * p0 - 1.0);
+
+          float fA = fbm(flowCoord - vec2(0.0, p0 * 4.2));
+          float fB = fbm(flowCoord + vec2(3.7, 1.9) - vec2(0.0, p1 * 4.2));
+          float flowVal = mix(fA, fB, blend);
+
+          float fineA = fbm(flowCoord * 2.25 - vec2(0.0, p0 * 5.8));
+          float fineB = fbm(flowCoord * 2.25 + vec2(2.3, 4.1) - vec2(0.0, p1 * 5.8));
+          float fineFlow = mix(fineA, fineB, blend);
+
+          // Advected surface ripple distortion for reflections
+          float advWaveA = sin(along * 3.8 - uTime * 3.4 + flowVal * 3.2);
+          float advWaveB = cos(across * 4.4 + flowVal * 2.5 - uTime * 2.1);
+          vec2 distort = flowPerp * advWaveA * 0.0046 + flowDir * advWaveB * 0.0024;
 
           // 32 Concentric circular ripples from footsteps, horse hooves, waterfall & spells
           float rippleRingGlow = 0.0;
@@ -114,77 +153,93 @@ export class WaterReflectionSystem {
           for (int i = 0; i < ${MAX_RIPPLES}; i++) {
             vec4 rp = uRipples[i];
             float age = uTime - rp.z;
-            if (age > 0.0 && age < 2.9 && rp.w > 0.01) {
-              vec2 dVec = vWorldPos.xz - rp.xy;
+            if (age > 0.0 && age < 2.8 && rp.w > 0.01) {
+              vec2 dVec = p - rp.xy;
               float dist = length(dVec);
               float radius = age * 2.9 + 0.35;
-              float lifeFade = (1.0 - age / 2.9) * rp.w;
+              float lifeFade = (1.0 - age / 2.8) * rp.w;
 
               float band1 = exp(-pow((dist - radius) * 6.0, 2.0));
-              float band2 = exp(-pow((dist - max(0.0, radius - 0.90)) * 6.5, 2.0)) * 0.65;
-              float band3 = exp(-pow((dist - max(0.0, radius - 1.75)) * 7.2, 2.0)) * 0.36;
+              float band2 = exp(-pow((dist - max(0.0, radius - 0.90)) * 6.5, 2.0)) * 0.62;
+              float band3 = exp(-pow((dist - max(0.0, radius - 1.75)) * 7.2, 2.0)) * 0.34;
 
               float ringVal = (band1 + band2 + band3) * lifeFade;
               rippleRingGlow += ringVal;
 
               vec2 dir = dist > 0.001 ? dVec / dist : vec2(0.0);
-              rippleDistort += dir * ringVal * 0.016;
+              rippleDistort += dir * ringVal * 0.014;
             }
           }
 
           vec2 sampleUv = clamp(projUv + distort + rippleDistort, vec2(0.002), vec2(0.998));
           vec3 reflCol = texture2D(tReflection, sampleUv).rgb * uReflectionEnabled;
 
-          // Deep pitch-obsidian mirror water base
-          vec3 deepWater = vec3(0.022, 0.036, 0.062);
+          // Deep obsidian mirror water base (keeps reflections and white rapids sharp!)
+          vec3 deepWater = vec3(0.008, 0.015, 0.028);
 
           // Reflected Full Moon + Drifting Night Clouds in Mirror Lake
-          vec2 moonVec = (vWorldPos.xz - uMoonReflectPos) + vec2(waveA * 0.14, waveB * 0.08);
+          vec2 moonVec = (p - uMoonReflectPos) + vec2(advWaveA * 0.14, advWaveB * 0.08);
           float moonDist = length(moonVec);
           float moonDisc = smoothstep(4.2, 3.85, moonDist);
           float moonCraters = fbm(moonVec * 0.85 + vec2(1.4, -0.8));
-          float moonShading = mix(0.62, 1.08, moonCraters);
-          float moonHalo = exp(-moonDist * 0.28) * 0.24;
+          float moonShading = mix(0.62, 1.04, moonCraters);
+          float moonHalo = exp(-moonDist * 0.30) * 0.16;
 
-          float cloudVal = fbm(vWorldPos.xz * 0.11 + vec2(uTime * 0.075, -uTime * 0.022));
-          float cloudBand = smoothstep(0.52, 0.78, cloudVal) * exp(-length(vWorldPos.xz - vec2(-12.0, 2.0)) * 0.042);
+          float cloudVal = fbm(p * 0.11 + vec2(uTime * 0.075, -uTime * 0.022));
+          float cloudBand = smoothstep(0.54, 0.78, cloudVal) * exp(-length(p - vec2(-12.0, 2.0)) * 0.042);
 
-          // Flowing White River Rapids & Swirling Foam from Twin Waterfalls channel
-          vec2 flowUv = vWorldPos.xz * 0.36 + vec2(-uTime * 0.25, -uTime * 0.95);
-          float flowNoise = fbm(flowUv + vec2(sin(vWorldPos.z * 0.25) * 1.4, 0.0));
-          float foamSpark = smoothstep(0.66, 0.84, flowNoise) * smoothstep(0.42, 0.85, sin(vWorldPos.x * 1.8 - vWorldPos.z * 1.3 + uTime * 2.4) * 0.5 + 0.5);
-          float channelDist = abs((vWorldPos.x + 26.0) * 0.72 - (vWorldPos.z + 30.0) * 0.42);
-          float inChannel = smoothstep(14.0, 2.0, channelDist) * smoothstep(16.0, -28.0, vWorldPos.z);
-          float rapidsFoam = foamSpark * (0.28 + inChannel * 0.95);
+          // Channel-confined streaming white river current filaments
+          float channelDist = abs((p.x + 25.0) * 0.72 - (p.y + 30.0) * 0.42);
+          float inChannel = smoothstep(22.0, 2.0, channelDist) * smoothstep(22.0, -34.0, p.y);
+          float ribbon = smoothstep(0.55, 0.79, flowVal * 0.62 + fineFlow * 0.38);
+          float thinSpark = smoothstep(0.64, 0.86, fineFlow) * smoothstep(0.35, 0.90, abs(advWaveA));
+          float currentStreaks = (ribbon * 0.75 + thinSpark * 0.55) * (0.14 + inChannel * 0.82);
 
-          float horizStreak = smoothstep(0.68, 0.96, sin(vWorldPos.z * 6.5 + sin(vWorldPos.x * 0.9 + uTime * 0.85) * 3.0));
-          float microGlint = smoothstep(0.90, 0.99, sin(vWorldPos.x * 2.9 + uTime * 1.5) * cos(vWorldPos.z * 4.1 - uTime * 1.2));
+          // Swirling upstream collars & trailing downstream V-wakes around submerged/emergent boulders
+          float rockFoam = 0.0;
+          for (int i = 0; i < ${MAX_BOULDERS}; i++) {
+            vec4 b = uBoulders[i];
+            if (b.w < 0.5) continue;
+            vec2 rel = p - b.xy;
+            float r = b.z;
+            float distR = length(rel);
+            float alongR = dot(rel, flowDir);
+            float acrossR = abs(dot(rel, flowPerp));
 
-          // Twin waterfall plunge pools foam + glowing spirit ring
-          float wfDistA = length(vWorldPos.xz - uWaterfallPosA);
-          float wfDistB = length(vWorldPos.xz - uWaterfallPosB);
-          float plungeFoamA = exp(-wfDistA * 0.17) * (0.68 + 0.32 * sin(wfDistA * 3.6 - uTime * 6.4));
-          float plungeFoamB = exp(-wfDistB * 0.24) * (0.64 + 0.36 * sin(wfDistB * 4.4 - uTime * 5.4));
-          float orbDist = length(vWorldPos.xz - vec2(-23.5, -24.5));
-          float magicRing = exp(-pow(orbDist - 3.2, 2.0) * 1.8) * 0.75 + exp(-orbDist * 0.55) * 0.45;
+            float collarNoise = 0.65 + 0.35 * sin(alongR * 6.5 - uTime * 5.8 + acrossR * 5.2);
+            float upstreamBias = smoothstep(0.65 * r, -0.35 * r, alongR);
+            float collar = exp(-pow((distR - (r + 0.14)) * 4.6, 2.0)) * (0.42 + 0.58 * upstreamBias) * collarNoise;
+
+            if (alongR > -0.1 * r && alongR < 5.6) {
+              float wakeSpread = r * 0.78 + max(0.0, alongR) * 0.28;
+              float wakeLine = exp(-pow((acrossR - wakeSpread) * 4.2, 2.0));
+              float wakeFade = smoothstep(-0.1 * r, 0.35, alongR) * smoothstep(5.6, 0.4, alongR);
+              float wakeTex = smoothstep(0.30, 0.72, fineFlow);
+              rockFoam += wakeLine * wakeFade * wakeTex * 0.95;
+            }
+            rockFoam += collar * 0.92;
+          }
+          rockFoam = clamp(rockFoam, 0.0, 1.25);
+
+          // Twin waterfall plunge pool foam
+          float wfDistA = length(p - uWaterfallPosA);
+          float wfDistB = length(p - uWaterfallPosB);
+          float plungeFoamA = exp(-wfDistA * 0.18) * (0.64 + 0.36 * sin(wfDistA * 3.8 - uTime * 6.8));
+          float plungeFoamB = exp(-wfDistB * 0.25) * (0.60 + 0.40 * sin(wfDistB * 4.6 - uTime * 5.8));
 
           vec3 waterCol = deepWater;
-          vec3 moonCol = vec3(0.86, 0.91, 0.97) * (moonDisc * moonShading * 0.92 + moonHalo);
+          vec3 moonCol = vec3(0.84, 0.89, 0.96) * (moonDisc * moonShading * 0.68 + moonHalo);
           waterCol += moonCol * (1.0 - cloudBand * 0.55) * uReflectionEnabled;
-          waterCol += vec3(0.32, 0.38, 0.48) * cloudBand * 0.58 * uReflectionEnabled;
+          waterCol += vec3(0.28, 0.34, 0.44) * cloudBand * 0.34 * uReflectionEnabled;
 
-          waterCol += reflCol * 0.92;
+          waterCol += reflCol * 0.84;
 
-          waterCol += vec3(0.18, 0.28, 0.40) * horizStreak * 0.45;
-          waterCol += vec3(0.84, 0.91, 0.98) * rapidsFoam * 0.88;
-          waterCol += vec3(0.68, 0.82, 0.96) * microGlint * 0.5;
+          waterCol += vec3(0.74, 0.85, 0.96) * currentStreaks * 0.55;
+          waterCol += vec3(0.86, 0.93, 0.99) * rockFoam * 0.88;
+          waterCol += vec3(0.78, 0.88, 0.98) * clamp(rippleRingGlow, 0.0, 1.4) * 0.72;
+          waterCol += vec3(0.86, 0.92, 0.98) * clamp(plungeFoamA + plungeFoamB * 0.85, 0.0, 1.15) * 0.68;
 
-          waterCol += vec3(0.82, 0.90, 0.99) * clamp(rippleRingGlow, 0.0, 1.5) * 0.98;
-
-          waterCol += vec3(0.90, 0.95, 1.0) * clamp(plungeFoamA + plungeFoamB * 0.85, 0.0, 1.25) * 0.95;
-          waterCol += vec3(0.78, 0.88, 0.99) * magicRing;
-
-          gl_FragColor = vec4(waterCol, 0.95);
+          gl_FragColor = vec4(waterCol, 0.96);
         }
       `,
     });
@@ -194,6 +249,17 @@ export class WaterReflectionSystem {
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.position.y = WATER_LEVEL;
     this.mesh.renderOrder = 2;
+  }
+
+  public setBoulders(boulders: { x: number; z: number; radius: number }[]): void {
+    for (let i = 0; i < MAX_BOULDERS; i++) {
+      if (i < boulders.length) {
+        const b = boulders[i];
+        this.boulders[i].set(b.x, b.z, b.radius, 1.0);
+      } else {
+        this.boulders[i].set(0, 0, 0, 0);
+      }
+    }
   }
 
   public addRipple(x: number, z: number, time: number, strength = 0.92): void {

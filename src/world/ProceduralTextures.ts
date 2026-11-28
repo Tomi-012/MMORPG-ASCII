@@ -27,6 +27,7 @@ export interface WorldTextureSet {
   timberWood: THREE.CanvasTexture;
   amberWindow: THREE.CanvasTexture;
   armorPlate: THREE.CanvasTexture;
+  treeBark: THREE.CanvasTexture;
 }
 
 let cachedTextures: WorldTextureSet | null = null;
@@ -183,6 +184,36 @@ export function getWorldTextures(): WorldTextureSet {
   }
   const armorPlate = finalizeTexture(aC, 1, 1);
 
+  // 9. Furrowed Tree Bark Texture (vertical bark ridges + dark crevices + organic knots)
+  const [bC, bCtx] = makeCanvas(256, 256);
+  bCtx.fillStyle = '#2d241f';
+  bCtx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 6) {
+    const shade = 44 + ((x * 29) % 34);
+    bCtx.fillStyle = `rgb(${shade + 8},${shade},${shade - 6})`;
+    bCtx.fillRect(x, 0, 4, 256);
+    bCtx.fillStyle = 'rgba(12, 10, 9, 0.72)';
+    bCtx.fillRect(x + 4, 0, 2, 256);
+  }
+  for (let i = 0; i < 180; i++) {
+    const kx = (i * 47) % 248;
+    const ky = (i * 89) % 248;
+    const h = 14 + (i % 24);
+    bCtx.fillStyle = i % 3 === 0 ? 'rgba(92, 76, 66, 0.45)' : 'rgba(14, 11, 10, 0.65)';
+    bCtx.fillRect(kx, ky, 3 + (i % 3), h);
+  }
+  // Subtle organic burl rings
+  for (let k = 0; k < 6; k++) {
+    const cx = 24 + ((k * 43) % 208);
+    const cy = 28 + ((k * 71) % 200);
+    bCtx.strokeStyle = 'rgba(18, 13, 12, 0.75)';
+    bCtx.lineWidth = 2;
+    bCtx.beginPath();
+    bCtx.ellipse(cx, cy, 7, 13, 0, 0, Math.PI * 2);
+    bCtx.stroke();
+  }
+  const treeBark = finalizeTexture(bC, 2, 4);
+
   cachedTextures = {
     terrainDetail,
     cobblestone,
@@ -192,6 +223,7 @@ export function getWorldTextures(): WorldTextureSet {
     timberWood,
     amberWindow,
     armorPlate,
+    treeBark,
   };
   return cachedTextures;
 }

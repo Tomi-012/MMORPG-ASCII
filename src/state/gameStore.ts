@@ -165,7 +165,7 @@ class GameStore {
         density: 'balanced',
         colorMode: 'reference',
         reflectionEnabled: true,
-        bloomIntensity: 0.48,
+        bloomIntensity: 0.24,
         soundEnabled: true,
         cameraZoom: 1.0,
       },

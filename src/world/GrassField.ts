@@ -89,8 +89,8 @@ export class GrassField {
         varying float vTip;
 
         void main() {
-          vec3 base = vColor * 0.44;
-          vec3 tip = vColor * 1.62 + vec3(0.11, 0.17, 0.10);
+          vec3 base = vColor * 0.24;
+          vec3 tip = vColor * 1.02 + vec3(0.02, 0.05, 0.02);
           vec3 col = mix(base, tip, pow(vTip, 0.72));
           gl_FragColor = vec4(col, 1.0);
         }
@@ -151,11 +151,11 @@ export class GrassField {
 
       const tint = Math.random();
       if (tint > 0.90) {
-        c.setRGB(0.66, 0.90, 0.74);
+        c.setRGB(0.42, 0.66, 0.50);
       } else if (tint > 0.50) {
-        c.setRGB(0.26, 0.68, 0.35);
+        c.setRGB(0.17, 0.48, 0.25);
       } else {
-        c.setRGB(0.16, 0.46, 0.24);
+        c.setRGB(0.10, 0.32, 0.17);
       }
       colors[placed * 3] = c.r;
       colors[placed * 3 + 1] = c.g;
@@ -291,7 +291,7 @@ export class GrassField {
             float horiz = pow(sin(vUv.x * 3.14159265), 1.8);
             float vert = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.2, vUv.y);
             float shimmer = 0.85 + 0.15 * sin(uTime * 0.9 + uPhase + vUv.x * 4.0);
-            float alpha = horiz * vert * shimmer * 0.24;
+            float alpha = horiz * vert * shimmer * 0.11;
             vec3 col = vec3(0.68, 0.82, 0.98);
             gl_FragColor = vec4(col, alpha);
           }

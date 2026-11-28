@@ -59,7 +59,7 @@ export class AsciiPostProcessor {
         uGlyphCount: { value: GLYPH_COUNT },
         uTime: { value: 0 },
         uColorMode: { value: 0 },
-        uBloomStrength: { value: 0.56 },
+        uBloomStrength: { value: 0.24 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -112,12 +112,12 @@ export class AsciiPostProcessor {
 
           vec3 avgCol = (cCenter * 2.5 + cL + cR + cT + cB) / 6.5;
           vec3 peakCol = max(cCenter, max(max(cL, cR), max(cT, cB)));
-          vec3 cellCol = mix(avgCol, peakCol, 0.44);
+          vec3 cellCol = mix(avgCol, peakCol, 0.22);
 
           float rawLum = luma(cellCol);
 
-          // Chiaroscuro curve: velvety obsidian shadows, densely packed midtones, gleaming rim lights
-          float lum = pow(clamp(rawLum * 1.42, 0.0, 1.0), 0.76);
+          // Chiaroscuro curve: velvety obsidian shadows, densely packed midtones, crisp highlights without glare
+          float lum = pow(clamp(rawLum * 1.12, 0.0, 1.0), 0.96);
 
           // Fine Sobel contour gradient across immediate neighboring cells
           float lL = luma(sampleSceneClamped(cellCenterUv + vec2(-stepUv.x, 0.0)));
@@ -128,7 +128,7 @@ export class AsciiPostProcessor {
           float gy = lT - lB;
           float edgeMag = length(vec2(gx, gy));
 
-          // Multi-ring volumetric bloom for moonbeams, waterfall spray, amber windows, cave glow & spells
+          // Selective bloom only for genuinely bright sources (waterfall foam, lanterns, windows, spells)
           vec3 bloomAcc = vec3(0.0);
           vec2 bStep = stepUv * 3.0;
           vec3 b1 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, 0.0));
@@ -144,25 +144,25 @@ export class AsciiPostProcessor {
           vec3 b11 = sampleSceneClamped(cellCenterUv + vec2(0.0, bStep.y * 2.2));
           vec3 b12 = sampleSceneClamped(cellCenterUv + vec2(0.0, -bStep.y * 2.2));
 
-          bloomAcc += max(b1 - 0.44, 0.0);
-          bloomAcc += max(b2 - 0.44, 0.0);
-          bloomAcc += max(b3 - 0.44, 0.0);
-          bloomAcc += max(b4 - 0.44, 0.0);
-          bloomAcc += max(b5 - 0.48, 0.0) * 0.72;
-          bloomAcc += max(b6 - 0.48, 0.0) * 0.72;
-          bloomAcc += max(b7 - 0.48, 0.0) * 0.72;
-          bloomAcc += max(b8 - 0.48, 0.0) * 0.72;
-          bloomAcc += max(b9 - 0.56, 0.0) * 0.45;
-          bloomAcc += max(b10 - 0.56, 0.0) * 0.45;
-          bloomAcc += max(b11 - 0.56, 0.0) * 0.45;
-          bloomAcc += max(b12 - 0.56, 0.0) * 0.45;
-          bloomAcc = (bloomAcc / 6.2) * uBloomStrength;
+          bloomAcc += max(b1 - 0.68, 0.0);
+          bloomAcc += max(b2 - 0.68, 0.0);
+          bloomAcc += max(b3 - 0.68, 0.0);
+          bloomAcc += max(b4 - 0.68, 0.0);
+          bloomAcc += max(b5 - 0.72, 0.0) * 0.72;
+          bloomAcc += max(b6 - 0.72, 0.0) * 0.72;
+          bloomAcc += max(b7 - 0.72, 0.0) * 0.72;
+          bloomAcc += max(b8 - 0.72, 0.0) * 0.72;
+          bloomAcc += max(b9 - 0.78, 0.0) * 0.45;
+          bloomAcc += max(b10 - 0.78, 0.0) * 0.45;
+          bloomAcc += max(b11 - 0.78, 0.0) * 0.45;
+          bloomAcc += max(b12 - 0.78, 0.0) * 0.45;
+          bloomAcc = (bloomAcc / 8.5) * uBloomStrength;
 
           // Tightly packed glyph selection across 40-step ramp + 8 directional/foam glyphs
           float glyphIdx = 0.0;
           float n = hash21(cellIdx);
 
-          if (rawLum < 0.015) {
+          if (rawLum < 0.022) {
             glyphIdx = 0.0;
           } else if (rawLum > 0.84 && abs(cellCol.r - cellCol.b) < 0.22 && n > 0.42) {
             glyphIdx = (n > 0.70) ? 46.0 : 47.0; // '*' or 'O'
@@ -189,17 +189,17 @@ export class AsciiPostProcessor {
           float insetY = mix(0.02, 0.98, localUv.y);
           float atlasU = (glyphIdx + insetX) / uGlyphCount;
           float atlasV = insetY;
-          float glyphMask = smoothstep(0.14, 0.60, texture2D(tAtlas, vec2(atlasU, atlasV)).r);
+          float glyphMask = smoothstep(0.18, 0.68, texture2D(tAtlas, vec2(atlasU, atlasV)).r);
 
-          // High-clarity color grading + crisp rim highlights
+          // High-clarity color grading + crisp rim highlights without whitewash
           vec3 inkCol = cellCol;
           float maxC = max(inkCol.r, max(inkCol.g, inkCol.b));
           if (maxC > 0.001) {
             float avg = (inkCol.r + inkCol.g + inkCol.b) / 3.0;
             inkCol = mix(vec3(avg), inkCol, 1.24);
-            float edgeBoost = 1.0 + clamp(edgeMag * 1.15, 0.0, 0.55);
-            float lift = mix(2.1, 1.22, clamp(rawLum, 0.0, 1.0)) * edgeBoost;
-            inkCol = clamp(inkCol * lift + vec3(0.025, 0.032, 0.044), 0.0, 1.0);
+            float edgeBoost = 1.0 + clamp(edgeMag * 0.65, 0.0, 0.30);
+            float lift = mix(1.32, 1.04, clamp(rawLum, 0.0, 1.0)) * edgeBoost;
+            inkCol = clamp(inkCol * lift, 0.0, 0.96);
           }
 
           if (uColorMode == 1) {
@@ -214,8 +214,8 @@ export class AsciiPostProcessor {
             inkCol = mix(cold, warm, warmBias);
           }
 
-          vec3 obsidianBg = vec3(0.012, 0.017, 0.028) + cellCol * 0.22;
-          vec3 finalCol = obsidianBg + bloomAcc * 0.62 + (inkCol + bloomAcc * 0.95) * glyphMask;
+          vec3 obsidianBg = vec3(0.008, 0.011, 0.018) + cellCol * 0.025;
+          vec3 finalCol = obsidianBg + bloomAcc * 0.24 + (inkCol + bloomAcc * 0.55) * glyphMask;
 
           vec2 vigUv = vUv * 2.0 - 1.0;
           float vig = 1.0 - dot(vigUv, vigUv) * 0.14;

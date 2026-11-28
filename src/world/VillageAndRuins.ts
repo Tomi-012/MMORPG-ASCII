@@ -27,6 +27,7 @@ export interface AnimatedFlame {
 export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   group: THREE.Group;
   flames: AnimatedFlame[];
+  updateFlora: (time: number) => void;
 } {
   const group = new THREE.Group();
   const flames: AnimatedFlame[] = [];
@@ -50,16 +51,16 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
     roughness: 0.82,
   });
   const shojiMat = new THREE.MeshStandardMaterial({
-    color: 0xffe4a0,
+    color: 0xffe09a,
     map: textures.amberWindow,
-    emissive: 0xe89b38,
+    emissive: 0xd98f2e,
     emissiveMap: textures.amberWindow,
-    emissiveIntensity: 2.0,
+    emissiveIntensity: 1.4,
   });
   const flameMat = new THREE.MeshStandardMaterial({
     color: 0xffd27d,
     emissive: 0xff6b24,
-    emissiveIntensity: 2.8,
+    emissiveIntensity: 1.85,
   });
 
   // =========================================================================
@@ -105,7 +106,7 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   finial.position.y = 13.6;
   pagoda.add(finial);
 
-  const pagodaLight = new THREE.PointLight(0xffb552, 26, 26, 1.45);
+  const pagodaLight = new THREE.PointLight(0xffb552, 14, 24, 1.45);
   pagodaLight.position.y = 6.0;
   pagoda.add(pagodaLight);
   group.add(pagoda);
@@ -131,7 +132,7 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   dojoRoof.scale.set(1.2, 1.0, 0.88);
   dojoRoof.position.y = 5.45;
   dojo.add(dojoRoof);
-  const dojoLight = new THREE.PointLight(0xffb354, 18, 20, 1.5);
+  const dojoLight = new THREE.PointLight(0xffb354, 11, 20, 1.5);
   dojoLight.position.set(0, 3.0, 4.2);
   dojo.add(dojoLight);
   group.add(dojo);
@@ -171,10 +172,54 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
     }
   }
 
-  // 4. Bamboo Grove (65 tall jade-green segmented stalks bordering Pagoda Village!)
-  const bambooMat = new THREE.MeshStandardMaterial({ color: 0x4ca662, roughness: 0.65 });
-  const bambooLeafMat = new THREE.MeshStandardMaterial({ color: 0x72c47d, roughness: 0.72 });
+  // 4. Bamboo Grove (65 wind-swaying jade-green stalks bordering Pagoda Village!)
+  const bambooMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying float vY;
+      void main() {
+        vec4 wb = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vY = clamp(position.y / 7.2, 0.0, 1.0);
+        vec3 lp = position;
+        float sway = sin(uTime * 1.45 + wb.x * 0.25 + wb.z * 0.2) * 0.42;
+        lp.x += sway * vY * vY;
+        lp.z += cos(uTime * 1.1 + wb.z * 0.22) * 0.22 * vY * vY;
+        gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(lp, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      varying float vY;
+      void main() {
+        vec3 col = mix(vec3(0.16, 0.34, 0.22), vec3(0.32, 0.62, 0.38), vY);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const bambooLeafMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      void main() {
+        vec4 wb = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vec3 lp = position;
+        float sway = sin(uTime * 1.45 + wb.x * 0.25 + wb.z * 0.2) * 0.42;
+        float flutter = sin(uTime * 3.4 + wb.x + lp.x * 2.0) * 0.08;
+        lp.x += sway + flutter;
+        lp.z += cos(uTime * 1.1 + wb.z * 0.22) * 0.22;
+        gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(lp, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      void main() {
+        gl_FragColor = vec4(0.36, 0.68, 0.42, 1.0);
+      }
+    `,
+  });
   const stalkGeo = new THREE.CylinderGeometry(0.11, 0.14, 7.2, 6);
+  stalkGeo.translate(0, 3.6, 0);
   const leafGeo = new THREE.ConeGeometry(0.75, 1.8, 5);
   const bambooMesh = new THREE.InstancedMesh(stalkGeo, bambooMat, 65);
   const bambooLeaves = new THREE.InstancedMesh(leafGeo, bambooLeafMat, 65);
@@ -185,8 +230,8 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
     const bz = vz - 12 + Math.floor(i / 13) * 2.2 + Math.cos(i * 2.3) * 0.7;
     const by = getTerrainHeight(bx, bz);
     const hScale = 0.8 + (i % 5) * 0.16;
-    dummy.position.set(bx, by + 3.4 * hScale, bz);
-    dummy.rotation.set((Math.sin(i) * 0.06), i * 0.7, Math.cos(i) * 0.06);
+    dummy.position.set(bx, by, bz);
+    dummy.rotation.set(Math.sin(i) * 0.04, i * 0.7, Math.cos(i) * 0.04);
     dummy.scale.set(1, hScale, 1);
     dummy.updateMatrix();
     bambooMesh.setMatrixAt(i, dummy.matrix);
@@ -239,10 +284,10 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
       fMesh.position.set(px, py + h + 0.55, pz);
       group.add(fMesh);
 
-      const fLight = new THREE.PointLight(0xff8c38, 18, 22, 1.5);
+      const fLight = new THREE.PointLight(0xff8c38, 11, 20, 1.5);
       fLight.position.set(px, py + h + 1.2, pz);
       group.add(fLight);
-      flames.push({ light: fLight, mesh: fMesh, baseIntensity: 18, phase: i * 1.4 });
+      flames.push({ light: fLight, mesh: fMesh, baseIntensity: 11, phase: i * 1.4 });
     }
   }
 
@@ -266,10 +311,10 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   const wtBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), flameMat);
   wtBeacon.position.y = 9.4;
   tower.add(wtBeacon);
-  const wtLight = new THREE.PointLight(0xff8a32, 26, 30, 1.4);
+  const wtLight = new THREE.PointLight(0xff8a32, 14, 26, 1.4);
   wtLight.position.y = 10.2;
   tower.add(wtLight);
-  flames.push({ light: wtLight, mesh: wtBeacon, baseIntensity: 26, phase: 2.2 });
+  flames.push({ light: wtLight, mesh: wtBeacon, baseIntensity: 14, phase: 2.2 });
   group.add(tower);
   obstacles.push({ x: wtX, z: wtZ, radius: 4.1 });
 
@@ -295,10 +340,10 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
     const fMesh = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.35, 6), flameMat);
     fMesh.position.y = 0.72;
     camp.add(fMesh);
-    const fLight = new THREE.PointLight(0xff7e2b, 18, 18, 1.5);
+    const fLight = new THREE.PointLight(0xff7e2b, 11, 16, 1.5);
     fLight.position.y = 1.4;
     camp.add(fLight);
-    flames.push({ light: fLight, mesh: fMesh, baseIntensity: 18, phase: c * 2.1 + 0.5 });
+    flames.push({ light: fLight, mesh: fMesh, baseIntensity: 11, phase: c * 2.1 + 0.5 });
 
     // Abandoned war banner pole beside campfire
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.2, 6), darkWoodMat);
@@ -349,10 +394,10 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
     altar.add(fire);
 
     if (i % 2 === 0) {
-      const bLight = new THREE.PointLight(0xff6b38, 22, 24, 1.45);
+      const bLight = new THREE.PointLight(0xff6b38, 12, 22, 1.45);
       bLight.position.set(bx, 3.6, bz);
       altar.add(bLight);
-      flames.push({ light: bLight, mesh: fire, baseIntensity: 22, phase: i * 1.1 });
+      flames.push({ light: bLight, mesh: fire, baseIntensity: 12, phase: i * 1.1 });
     }
 
     // Planted ancestral katana beside altar edge
@@ -431,9 +476,14 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
     group.add(web);
   }
 
-  const lairLight = new THREE.PointLight(0xa6ccf2, 16, 22, 1.5);
+  const lairLight = new THREE.PointLight(0xa6ccf2, 10, 20, 1.5);
   lairLight.position.set(spX, spY + 4.8, spZ);
   group.add(lairLight);
 
-  return { group, flames };
+  const updateFlora = (time: number) => {
+    bambooMat.uniforms.uTime.value = time;
+    bambooLeafMat.uniforms.uTime.value = time;
+  };
+
+  return { group, flames, updateFlora };
 }

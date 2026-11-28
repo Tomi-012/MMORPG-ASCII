@@ -13,6 +13,39 @@ export interface CharacterAnimState {
   oathActive: boolean;
 }
 
+function createContouredTorsoGeo(wScale: number, dScale: number, height: number): THREE.BufferGeometry {
+  // Sculpted anatomical V-taper profile rotated smoothly around Y
+  const pts = [
+    new THREE.Vector2(0.01, -0.5),
+    new THREE.Vector2(0.20, -0.49),
+    new THREE.Vector2(0.215, -0.30),
+    new THREE.Vector2(0.245, -0.05),
+    new THREE.Vector2(0.305, 0.22),
+    new THREE.Vector2(0.295, 0.39),
+    new THREE.Vector2(0.20, 0.48),
+    new THREE.Vector2(0.01, 0.5),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 18);
+  geo.scale(wScale, height, dScale);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createWovenKasaGeo(radius: number, height: number): THREE.BufferGeometry {
+  const pts = [
+    new THREE.Vector2(0.005, height),
+    new THREE.Vector2(radius * 0.16, height * 0.86),
+    new THREE.Vector2(radius * 0.45, height * 0.54),
+    new THREE.Vector2(radius * 0.78, height * 0.22),
+    new THREE.Vector2(radius, 0.0),
+    new THREE.Vector2(radius * 0.96, -0.02),
+    new THREE.Vector2(0.20, height * 0.35),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 22);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /**
  * Ultra-detailed articulated modular 3D Character Rig with distinct physical anatomy
  * for all 3 classes (Samurai, Kesatria, and Valkyrie):
@@ -197,8 +230,8 @@ export class CharacterRig {
     this.root.add(this.auraRing);
 
     this.buildBaseBody('samurai');
-    // Generous heroic scale so full physical anatomy & armor read clearly in ASCII
-    this.root.scale.setScalar(1.50);
+    // Balanced heroic scale so sculpted silhouette, limbs & gear read crisply in ASCII
+    this.root.scale.setScalar(1.42);
   }
 
   private clearGroup(g: THREE.Group): void {
@@ -285,8 +318,12 @@ export class CharacterRig {
       for (let h = 0; h < 4; h++) {
         const hp = new THREE.Group();
         hp.position.set(0, h === 0 ? 0.22 : -0.3, h === 0 ? -0.19 : -0.02);
-        const w = 0.38 - h * 0.045;
-        const strand = new THREE.Mesh(new THREE.BoxGeometry(w, 0.34, 0.11 - h * 0.015), hairMat);
+        const w = 0.36 - h * 0.045;
+        const strand = new THREE.Mesh(
+          new THREE.CylinderGeometry(w * 0.5, w * 0.42, 0.34, 10),
+          hairMat
+        );
+        strand.scale.set(1.12, 1.0, 0.36);
         strand.position.y = -0.16;
         hp.add(strand);
         hairParent.add(hp);
@@ -305,13 +342,13 @@ export class CharacterRig {
       knotBase.rotation.x = -0.35;
       this.baseGroups.head.add(knotBase);
 
-      const knotTail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.07), hairMat);
+      const knotTail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.032, 0.26, 8), hairMat);
       knotTail.position.set(0, 0.44, -0.16);
       knotTail.rotation.x = 0.55;
       this.baseGroups.head.add(knotTail);
 
       for (const side of [-0.18, 0.18]) {
-        const lock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.06), hairMat);
+        const lock = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.016, 0.28, 6), hairMat);
         lock.position.set(side, 0.14, 0.04);
         this.baseGroups.head.add(lock);
       }
@@ -322,11 +359,13 @@ export class CharacterRig {
       hair.position.set(0, 0.31, -0.03);
       this.baseGroups.head.add(hair);
 
-      const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.14), hairMat);
+      const backHair = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.26, 10), hairMat);
+      backHair.scale.set(1.05, 1.0, 0.62);
       backHair.position.set(0, 0.16, -0.16);
       this.baseGroups.head.add(backHair);
 
-      const beard = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.12), hairMat);
+      const beard = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.075, 0.11, 8), hairMat);
+      beard.scale.set(1.1, 1.0, 0.65);
       beard.position.set(0, 0.07, 0.11);
       this.baseGroups.head.add(beard);
     }
@@ -357,21 +396,21 @@ export class CharacterRig {
       // === ULTRA-SCULPTED FEMININE ANATOMY (Valkyrie) ===
       const skinMat = new THREE.MeshStandardMaterial({
         color: 0xf7d8c1,
-        emissive: 0x523526,
-        emissiveIntensity: 0.48,
+        emissive: 0x3b251b,
+        emissiveIntensity: 0.22,
         roughness: 0.48,
       });
       const silkUnderMat = new THREE.MeshStandardMaterial({
         color: 0x353e52,
-        emissive: 0x18202e,
-        emissiveIntensity: 0.36,
+        emissive: 0x101622,
+        emissiveIntensity: 0.16,
         roughness: 0.65,
       });
       const hairMat = new THREE.MeshStandardMaterial({
-        color: 0xf0f5ff,
-        emissive: 0x455166,
-        emissiveIntensity: 0.5,
-        roughness: 0.42,
+        color: 0xe6edf8,
+        emissive: 0x2c3648,
+        emissiveIntensity: 0.22,
+        roughness: 0.44,
       });
 
       this.leftShoulder.position.set(-0.32, 0.65, 0);
@@ -481,20 +520,20 @@ export class CharacterRig {
     const isKnight = classId === 'knight';
     const skinMat = new THREE.MeshStandardMaterial({
       color: isKnight ? 0xe4cbb5 : 0xe0c4ab,
-      emissive: 0x302218,
-      emissiveIntensity: 0.38,
+      emissive: 0x241911,
+      emissiveIntensity: 0.18,
       roughness: 0.6,
     });
     const underTunicMat = new THREE.MeshStandardMaterial({
       color: isKnight ? 0x56647a : 0x3b485e,
-      emissive: 0x161d29,
-      emissiveIntensity: 0.38,
+      emissive: 0x101622,
+      emissiveIntensity: 0.16,
       roughness: 0.76,
     });
     const accentWrapMat = new THREE.MeshStandardMaterial({
       color: isKnight ? 0x7d4c32 : 0xa63838,
-      emissive: 0x261212,
-      emissiveIntensity: 0.3,
+      emissive: 0x1f0e0e,
+      emissiveIntensity: 0.15,
       roughness: 0.72,
     });
     const trouserMat = new THREE.MeshStandardMaterial({
@@ -503,8 +542,8 @@ export class CharacterRig {
     });
     const hairMat = new THREE.MeshStandardMaterial({
       color: isKnight ? 0x544438 : 0x222834,
-      emissive: 0x12141a,
-      emissiveIntensity: 0.25,
+      emissive: 0x0c0e14,
+      emissiveIntensity: 0.12,
       roughness: 0.82,
     });
 
@@ -515,26 +554,22 @@ export class CharacterRig {
     this.rightHip.position.set(0.175 * broadness, -0.07, 0);
 
     // Sculpted Pelvis + Martial Sash / Leather Sword Belt
-    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * broadness, 0.26 * broadness, 0.26, 10), trouserMat);
+    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * broadness, 0.26 * broadness, 0.26, 12), trouserMat);
     this.baseGroups.pelvis.add(hips);
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.265 * broadness, 0.265 * broadness, 0.11, 10), accentWrapMat);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.265 * broadness, 0.265 * broadness, 0.11, 12), accentWrapMat);
     belt.position.y = 0.09;
     this.baseGroups.pelvis.add(belt);
 
-    // Sculpted Tapered V-Torso (Abs + Pectorals + Broad Shoulders + Neck)
-    const abs = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * broadness, 0.22 * broadness, 0.34, 10), underTunicMat);
-    abs.scale.set(1.05, 1.0, 0.82);
-    abs.position.y = 0.18;
-    this.baseGroups.torso.add(abs);
+    // Sculpted Contoured V-Torso (Abs + Pectorals + Broad Shoulders + Neck)
+    const torsoCore = new THREE.Mesh(createContouredTorsoGeo(broadness, 0.84, 0.72), underTunicMat);
+    torsoCore.position.y = 0.36;
+    this.baseGroups.torso.add(torsoCore);
 
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.62 * broadness, 0.38, 0.37), underTunicMat);
-    chest.position.y = 0.52;
-    this.baseGroups.torso.add(chest);
-
-    // Sculpted Pectoral relief plates
-    for (const ps of [-0.14 * broadness, 0.14 * broadness]) {
-      const pec = new THREE.Mesh(new THREE.BoxGeometry(0.24 * broadness, 0.22, 0.08), underTunicMat);
-      pec.position.set(ps, 0.54, 0.18);
+    // Rounded Pectoral reliefs
+    for (const ps of [-0.135 * broadness, 0.135 * broadness]) {
+      const pec = new THREE.Mesh(new THREE.SphereGeometry(0.135 * broadness, 10, 8), underTunicMat);
+      pec.scale.set(1.12, 0.82, 0.56);
+      pec.position.set(ps, 0.53, 0.17);
       this.baseGroups.torso.add(pec);
     }
 
@@ -600,14 +635,14 @@ export class CharacterRig {
     const tex = getWorldTextures().armorPlate;
     const baseHex = useAccent ? spec.accentColor : spec.primaryColor;
     const c = new THREE.Color(baseHex);
-    const emissiveHex = spec.emissiveColor ?? c.clone().multiplyScalar(0.35).getHex();
+    const emissiveHex = spec.emissiveColor ?? c.clone().multiplyScalar(0.18).getHex();
     return new THREE.MeshStandardMaterial({
       color: baseHex,
       map: metalness > 0.35 ? tex : null,
-      roughness: 0.3,
+      roughness: 0.32,
       metalness,
       emissive: emissiveHex,
-      emissiveIntensity: spec.emissiveColor ? 0.85 : 0.48,
+      emissiveIntensity: spec.emissiveColor ? 0.45 : 0.18,
     });
   }
 
@@ -653,16 +688,19 @@ export class CharacterRig {
           }
         }
       } else if (v.style === 'kasa') {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.86, 0.38, 18), pMat);
-        cone.position.y = 0.47;
-        this.slotAnchors.head.add(cone);
-        const topCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.14, 12), aMat);
-        topCrown.position.y = 0.63;
-        this.slotAnchors.head.add(topCrown);
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.045, 6, 20), aMat);
+        const kasaGroup = new THREE.Group();
+        kasaGroup.position.set(0, 0.31, -0.02);
+        kasaGroup.rotation.x = -0.08;
+        const cone = new THREE.Mesh(createWovenKasaGeo(0.56, 0.24), pMat);
+        kasaGroup.add(cone);
+        const topCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.08, 12), aMat);
+        topCrown.position.y = 0.24;
+        kasaGroup.add(topCrown);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.028, 6, 22), aMat);
         rim.rotation.x = Math.PI / 2;
-        rim.position.y = 0.29;
-        this.slotAnchors.head.add(rim);
+        rim.position.y = -0.01;
+        kasaGroup.add(rim);
+        this.slotAnchors.head.add(kasaGroup);
       } else if (v.style === 'kabuto') {
         const dome = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12), pMat);
         dome.position.y = 0.35;
@@ -793,55 +831,61 @@ export class CharacterRig {
         choker.position.y = 0.73;
         this.slotAnchors.chest.add(choker);
       } else if (v.style === 'oyoroi') {
-        const cuirass = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 0.46), pMat);
-        cuirass.position.y = 0.39;
+        const cuirass = new THREE.Mesh(createContouredTorsoGeo(1.06, 0.94, 0.72), pMat);
+        cuirass.position.y = 0.38;
         this.slotAnchors.chest.add(cuirass);
         for (let i = 0; i < 4; i++) {
-          const band = new THREE.Mesh(new THREE.BoxGeometry(0.73, 0.055, 0.5), aMat);
-          band.position.y = 0.15 + i * 0.16;
+          const band = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.28 + i * 0.018, 0.29 + i * 0.018, 0.055, 16),
+            aMat
+          );
+          band.scale.set(1.12, 1.0, 0.86);
+          band.position.y = 0.16 + i * 0.15;
           this.slotAnchors.chest.add(band);
         }
         const tassets: [number, number, number][] = [
-          [0, 0.27, 0],
-          [0, -0.27, 0],
-          [-0.36, 0, Math.PI / 2],
-          [0.36, 0, Math.PI / 2],
+          [0, 0.26, 0],
+          [0, -0.26, 0],
+          [-0.34, 0, Math.PI / 2],
+          [0.34, 0, Math.PI / 2],
         ];
         for (const [tx, tz, ry] of tassets) {
-          const panel = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.36, 0.08), pMat);
-          panel.position.set(tx, -0.07, tz);
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.07), pMat);
+          panel.position.set(tx, -0.06, tz);
           panel.rotation.y = ry;
           this.slotAnchors.chest.add(panel);
         }
       } else if (v.style === 'plateCuirass') {
-        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.75, 0.5), pMat);
-        chest.position.y = 0.41;
+        const chest = new THREE.Mesh(createContouredTorsoGeo(1.16, 0.98, 0.75), pMat);
+        chest.position.y = 0.40;
         this.slotAnchors.chest.add(chest);
-        const gorget = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 0.17, 12), aMat);
+        const gorget = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.16, 12), aMat);
         gorget.position.y = 0.78;
         this.slotAnchors.chest.add(gorget);
-        const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, 0.08), aMat);
-        crossV.position.set(0, 0.43, 0.27);
+        const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.46, 0.07), aMat);
+        crossV.position.set(0, 0.43, 0.29);
         this.slotAnchors.chest.add(crossV);
-        const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.11, 0.08), aMat);
-        crossH.position.set(0, 0.5, 0.27);
+        const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.10, 0.07), aMat);
+        crossH.position.set(0, 0.5, 0.29);
         this.slotAnchors.chest.add(crossH);
-        const fauld = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 0.34, 12), pMat);
+        const fauld = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 0.32, 14), pMat);
+        fauld.scale.set(1.06, 1.0, 0.86);
         fauld.position.y = -0.05;
         this.slotAnchors.chest.add(fauld);
       } else {
-        const robe = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.76, 0.44), pMat);
+        const robe = new THREE.Mesh(createContouredTorsoGeo(1.04, 0.92, 0.74), pMat);
         robe.position.y = 0.37;
         this.slotAnchors.chest.add(robe);
-        const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.06), aMat);
-        lapelL.position.set(-0.1, 0.47, 0.23);
+        const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.52, 0.05), aMat);
+        lapelL.position.set(-0.09, 0.47, 0.25);
         lapelL.rotation.z = -0.35;
         this.slotAnchors.chest.add(lapelL);
-        const lapelR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.06), aMat);
-        lapelR.position.set(0.1, 0.47, 0.23);
+        const lapelR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.52, 0.05), aMat);
+        lapelR.position.set(0.09, 0.47, 0.25);
         lapelR.rotation.z = 0.35;
         this.slotAnchors.chest.add(lapelR);
-        const belt = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.46), aMat);
+        const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.28, 0.14, 14), aMat);
+        belt.scale.set(1.06, 1.0, 0.88);
         belt.position.y = 0.07;
         this.slotAnchors.chest.add(belt);
       }
@@ -1058,20 +1102,21 @@ export class CharacterRig {
         }
       } else if (v.style === 'sashimono') {
         const pivot = new THREE.Group();
-        pivot.position.set(0, 0.55, -0.28);
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.2, 6), aMat);
-        pole.position.y = 0.88;
+        pivot.position.set(-0.22, 0.52, -0.24);
+        pivot.rotation.x = -0.20;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.65, 6), aMat);
+        pole.position.y = 0.62;
         pivot.add(pole);
-        const crossPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 6), aMat);
+        const crossPole = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.46, 6), aMat);
         crossPole.rotation.z = Math.PI / 2;
-        crossPole.position.set(0, 1.92, -0.34);
+        crossPole.position.set(0, 1.42, -0.22);
         pivot.add(crossPole);
-        const flag = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.36, 0.68), pMat);
-        flag.position.set(0, 1.22, -0.36);
+        const flag = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.02, 0.42), pMat);
+        flag.position.set(0, 0.90, -0.24);
         pivot.add(flag);
-        const crest = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.09, 12), aMat);
+        const crest = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 12), aMat);
         crest.rotation.z = Math.PI / 2;
-        crest.position.set(0, 1.3, -0.36);
+        crest.position.set(0, 0.96, -0.24);
         pivot.add(crest);
         this.slotAnchors.back.add(pivot);
         this.bannerPivot = pivot;

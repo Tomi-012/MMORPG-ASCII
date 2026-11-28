@@ -33,7 +33,7 @@ export function createAsciiGlyphAtlas(): THREE.CanvasTexture {
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '700 42px "IBM Plex Mono", "Consolas", "Courier New", monospace';
+  ctx.font = '600 38px "IBM Plex Mono", "Consolas", "Courier New", monospace';
 
   for (let i = 0; i < GLYPH_COUNT; i++) {
     const ch = ALL_GLYPHS[i];
@@ -42,7 +42,7 @@ export function createAsciiGlyphAtlas(): THREE.CanvasTexture {
     const cy = cellH * 0.52;
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.scale(1.16, 1.04);
+    ctx.scale(1.06, 1.0);
     ctx.fillText(ch, 0, 0);
     ctx.restore();
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { TreeSystem } from './OrganicNature';
 import { getWorldTextures } from './ProceduralTextures';
-import { createDetailedTree, ObstacleCircle, SHRINE_POS } from './WorldBuilder';
+import { ObstacleCircle, SHRINE_POS } from './WorldBuilder';
 
 /**
  * Grand Obsidian Sanctuary Complex (Reference 3 dramatically expanded!):
@@ -11,7 +12,10 @@ import { createDetailedTree, ObstacleCircle, SHRINE_POS } from './WorldBuilder';
  * - Extended wrought-iron fence with glowing gold-capped lantern posts & stone entry arch
  * - Iconic gnarled sage-turquoise canopy trees & glowing Class Shrine
  */
-export function buildSanctuaryZone(obstacles: ObstacleCircle[]): {
+export function buildSanctuaryZone(
+  obstacles: ObstacleCircle[],
+  treeSystem: TreeSystem
+): {
   group: THREE.Group;
   shrineOrb: THREE.Mesh;
 } {
@@ -40,12 +44,12 @@ export function buildSanctuaryZone(obstacles: ObstacleCircle[]): {
     metalness: 0.28,
   });
   const windowGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xffe49e,
+    color: 0xffe094,
     map: textures.amberWindow,
-    emissive: 0xe89c38,
+    emissive: 0xd98f2e,
     emissiveMap: textures.amberWindow,
-    emissiveIntensity: 2.2,
-    roughness: 0.22,
+    emissiveIntensity: 1.45,
+    roughness: 0.24,
   });
   const mullionMat = new THREE.MeshStandardMaterial({
     color: 0x6a74ad,
@@ -60,7 +64,7 @@ export function buildSanctuaryZone(obstacles: ObstacleCircle[]): {
   const goldCapMat = new THREE.MeshStandardMaterial({
     color: 0xf7c966,
     emissive: 0xd98f2b,
-    emissiveIntensity: 1.4,
+    emissiveIntensity: 0.95,
     roughness: 0.3,
   });
   const timberMat = new THREE.MeshStandardMaterial({
@@ -142,7 +146,7 @@ export function buildSanctuaryZone(obstacles: ObstacleCircle[]): {
 
   // Warm sanctuary interior spill lights
   for (const lx of [-6.0, 0.0, 6.0]) {
-    const light = new THREE.PointLight(0xffb858, 28, 28, 1.45);
+    const light = new THREE.PointLight(0xffb858, 14, 24, 1.45);
     light.position.set(lx, 4.2, hallD / 2 + 3.4);
     hallGroup.add(light);
   }
@@ -175,7 +179,7 @@ export function buildSanctuaryZone(obstacles: ObstacleCircle[]): {
   forgeGroup.add(hearth);
   const coals = new THREE.Mesh(
     new THREE.BoxGeometry(1.4, 0.7, 0.6),
-    new THREE.MeshStandardMaterial({ color: 0xff9442, emissive: 0xff5a1a, emissiveIntensity: 2.8 })
+    new THREE.MeshStandardMaterial({ color: 0xff9442, emissive: 0xff5a1a, emissiveIntensity: 1.8 })
   );
   coals.position.set(1.2, 1.15, -0.78);
   forgeGroup.add(coals);
@@ -185,7 +189,7 @@ export function buildSanctuaryZone(obstacles: ObstacleCircle[]): {
   );
   anvil.position.set(-0.8, 0.48, 0.5);
   forgeGroup.add(anvil);
-  const forgeLight = new THREE.PointLight(0xff7728, 22, 16, 1.5);
+  const forgeLight = new THREE.PointLight(0xff7728, 12, 16, 1.5);
   forgeLight.position.set(0.8, 2.2, 0.0);
   forgeGroup.add(forgeLight);
   group.add(forgeGroup);
@@ -263,15 +267,11 @@ export function buildSanctuaryZone(obstacles: ObstacleCircle[]): {
   group.add(lintel);
 
   // 6. Iconic Sage-Turquoise Gnarled Sanctuary Trees (Reference 3 left corner!)
-  const treeA = createDetailedTree(1.65, 'sage');
-  treeA.position.set(cx - 14.5, baseY, cz - 5.5);
-  group.add(treeA);
-  obstacles.push({ x: cx - 14.5, z: cz - 5.5, radius: 1.4 });
+  treeSystem.addTree(cx - 14.5, baseY, cz - 5.5, 1.55, 'sage', 8801);
+  obstacles.push({ x: cx - 14.5, z: cz - 5.5, radius: 1.3 });
 
-  const treeB = createDetailedTree(1.45, 'sage');
-  treeB.position.set(cx + 14.5, baseY, cz - 4.5);
-  group.add(treeB);
-  obstacles.push({ x: cx + 14.5, z: cz - 4.5, radius: 1.3 });
+  treeSystem.addTree(cx + 14.5, baseY, cz - 4.5, 1.4, 'sage', 8802);
+  obstacles.push({ x: cx + 14.5, z: cz - 4.5, radius: 1.2 });
 
   // 7. Interactive Class & Gear Shrine Pedestal
   const shrineGroup = new THREE.Group();
@@ -290,13 +290,13 @@ export function buildSanctuaryZone(obstacles: ObstacleCircle[]): {
     new THREE.MeshStandardMaterial({
       color: 0xffe8a8,
       emissive: 0xe8a84a,
-      emissiveIntensity: 2.3,
+      emissiveIntensity: 1.5,
     })
   );
   shrineOrb.position.y = 2.4;
   shrineGroup.add(shrineOrb);
 
-  const shrineLight = new THREE.PointLight(0xf0b552, 16, 16, 1.5);
+  const shrineLight = new THREE.PointLight(0xf0b552, 10, 15, 1.5);
   shrineLight.position.y = 2.6;
   shrineGroup.add(shrineLight);
   group.add(shrineGroup);
