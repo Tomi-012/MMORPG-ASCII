@@ -144,7 +144,7 @@ export class GameEngine {
     this.camera = new THREE.PerspectiveCamera(32, width / height, 0.5, 290);
 
     // Balanced Chiaroscuro Moonlight Lighting with readable midtones in Ruins & Monster Lairs
-    const hemi = new THREE.HemisphereLight(0x7497c2, 0x202a3d, 0.92);
+    const hemi = new THREE.HemisphereLight(0x9bc0ed, 0x34445e, 1.25);
     this.scene.add(hemi);
 
     const moonDir = new THREE.DirectionalLight(0xeef6ff, 1.78);
@@ -200,20 +200,20 @@ export class GameEngine {
     this.playerRig.root.rotation.y = this.playerYaw;
     this.scene.add(this.playerRig.root);
 
-    // Fixed Constant 8-PointLight Pool (prevents WebGL shader recompilation lag on class switch/VFX!)
-    this.playerLight = new THREE.PointLight(0xffe6cc, 7.2, 13.5, 1.45);
+    // Fixed Constant 9-PointLight Pool (prevents WebGL shader recompilation lag on class switch/VFX!)
+    this.playerLight = new THREE.PointLight(0xffe9d1, 8.6, 16.5, 1.22);
     this.playerLight.position.set(0, 3.8, 1.8);
     this.scene.add(this.playerLight);
 
-    this.playerRimLight = new THREE.PointLight(0xaad2ff, 5.6, 12.5, 1.5);
+    this.playerRimLight = new THREE.PointLight(0xb2d8ff, 7.0, 15.5, 1.25);
     this.playerRimLight.position.set(-1.8, 3.4, -2.0);
     this.scene.add(this.playerRimLight);
 
     this.vfxLight = new THREE.PointLight(0xffd078, 0, 22.0, 1.45);
     this.scene.add(this.vfxLight);
 
-    for (let i = 0; i < 5; i++) {
-      const pl = new THREE.PointLight(0xffbe5c, 0, 22, 1.45);
+    for (let i = 0; i < 6; i++) {
+      const pl = new THREE.PointLight(0xffbe5c, 0, 28, 1.2);
       this.scene.add(pl);
       this.worldLightPool.push(pl);
     }
@@ -313,9 +313,9 @@ export class GameEngine {
     const coords: Record<ZoneWaypointId, [number, number]> = {
       waterfall: [-28.5, -24.5],
       lake: [-8.5, -4.5],
-      sakura: [SAKURA_GROVE_POS.x + 5, SAKURA_GROVE_POS.z + 5],
+      sakura: [SAKURA_GROVE_POS.x + 5.2, SAKURA_GROVE_POS.z + 5.6],
       sanctuary: [31.0, -20.0],
-      village: [VILLAGE_POS.x + 4, VILLAGE_POS.z - 2],
+      village: [-34.5, 26.8],
       city: [CITY_POS.x, CITY_POS.z - 6],
       arena: [RUINS_POS.x - 10, RUINS_POS.z + 2],
       shogun: [SHOGUN_ALTAR_POS.x - 12, SHOGUN_ALTAR_POS.z - 8],
@@ -376,7 +376,7 @@ export class GameEngine {
     this.autoMountOnArrive = false;
     this.scene.remove(this.playerRig.root);
     this.horseRig.saddleAnchor.add(this.playerRig.root);
-    this.playerRig.root.position.set(0, -0.34, 0.04);
+    this.playerRig.root.position.set(0, -0.26, 0.04);
     this.playerRig.root.rotation.set(0, 0, 0);
     this.playerPos.copy(this.horsePos);
     this.playerYaw = this.horseYaw;

@@ -29,22 +29,28 @@ export function buildSanctuaryZone(
   const cz = -30;
 
   const cobbleMat = new THREE.MeshStandardMaterial({
-    color: 0x627087,
+    color: 0xcad8ed,
     map: textures.cobblestone,
-    roughness: 0.82,
-    metalness: 0.1,
+    roughness: 0.78,
+    metalness: 0.12,
+    emissive: 0x3e4d66,
+    emissiveIntensity: 0.36,
   });
   const stoneWallMat = new THREE.MeshStandardMaterial({
-    color: 0x556278,
+    color: 0xcad9f0,
     map: textures.stoneBrick,
-    roughness: 0.78,
+    roughness: 0.74,
     metalness: 0.16,
+    emissive: 0x455673,
+    emissiveIntensity: 0.40,
   });
   const roofMat = new THREE.MeshStandardMaterial({
-    color: 0x5c6e8f,
+    color: 0xc4d8f7,
     map: textures.shingleRoof,
-    roughness: 0.62,
+    roughness: 0.58,
     metalness: 0.28,
+    emissive: 0x4a618a,
+    emissiveIntensity: 0.48,
   });
   const windowGlowMat = new THREE.MeshStandardMaterial({
     color: 0xffe094,
@@ -71,9 +77,11 @@ export function buildSanctuaryZone(
     roughness: 0.3,
   });
   const timberMat = new THREE.MeshStandardMaterial({
-    color: 0x7d5d44,
+    color: 0xd9b89c,
     map: textures.timberWood,
-    roughness: 0.8,
+    roughness: 0.76,
+    emissive: 0x523b28,
+    emissiveIntensity: 0.38,
   });
 
   // 1. Broad Cobblestone Terrace Deck

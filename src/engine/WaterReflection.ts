@@ -112,8 +112,31 @@ export class WaterReflectionSystem {
           float distB = length(dB);
           vec2 jetA = (distA > 0.01 ? dA / distA : vec2(0.0, 1.0)) * exp(-distA * 0.085);
           vec2 jetB = (distB > 0.01 ? dB / distB : vec2(0.0, 1.0)) * exp(-distB * 0.095) * 0.72;
-          vec2 stream = vec2(0.36 + sin(p.y * 0.075) * 0.22, 0.92);
-          return normalize(stream + jetA * 1.45 + jetB * 1.15);
+
+          // Exact mathematical tangents (dx/dz, 1.0) matching Terrain riverbeds
+          float wZ = max(0.0, p.y - 14.0);
+          float wCx = -26.0 + sin(wZ * 0.14) * 3.6;
+          float wSlope = p.y > 14.0 ? cos(wZ * 0.14) * 3.6 * 0.14 : 0.0;
+          vec2 westTan = normalize(vec2(wSlope, 1.0));
+          float westWeight = smoothstep(7.5, 2.2, abs(p.x - wCx)) * smoothstep(8.0, 16.0, p.y);
+
+          float eZ = max(0.0, p.y - 10.0);
+          float eSm = smoothstep(14.0, 26.0, p.y);
+          float eCx = 6.0 + eZ * 0.46 + sin(eZ * 0.14) * 3.0 + eSm * 6.0;
+          float smT = clamp((p.y - 14.0) / 12.0, 0.0, 1.0);
+          float dSmDz = (p.y > 14.0 && p.y < 26.0) ? (6.0 * smT * (1.0 - smT) * (6.0 / 12.0)) : 0.0;
+          float eSlope = p.y > 10.0 ? (0.46 + cos(eZ * 0.14) * 3.0 * 0.14 + dSmDz) : 0.42;
+          vec2 eastTan = normalize(vec2(eSlope, 1.0));
+          float eastWeight = smoothstep(7.8, 2.2, abs(p.x - eCx)) * smoothstep(6.0, 14.0, p.y);
+
+          // Main gorge decelerating gently as it enters calm Mirror Lake basin
+          vec2 gorgeTan = normalize(vec2(0.44 + sin(p.y * 0.06) * 0.14, 0.90));
+          float lakeCalm = smoothstep(-28.0, -4.0, p.y) * smoothstep(12.0, -6.0, p.y);
+          vec2 baseFlow = mix(gorgeTan, normalize(vec2(0.08, 0.99)), lakeCalm * 0.55);
+          baseFlow = mix(baseFlow, westTan, westWeight);
+          baseFlow = mix(baseFlow, eastTan, eastWeight);
+
+          return normalize(baseFlow + jetA * (1.35 * (1.0 - lakeCalm * 0.5)) + jetB * 0.95);
         }
 
         void main() {
@@ -188,17 +211,42 @@ export class WaterReflectionSystem {
           float cloudVal = fbm(p * 0.11 + vec2(uTime * 0.075, -uTime * 0.022));
           float cloudBand = smoothstep(0.54, 0.78, cloudVal) * exp(-length(p - vec2(-12.0, 2.0)) * 0.042);
 
-          // Channel-confined streaming white river current filaments (Main Gorge + West/East Streams)
-          float channelDist = abs((p.x + 25.0) * 0.72 - (p.y + 30.0) * 0.42);
-          float inMainChannel = smoothstep(22.0, 2.0, channelDist) * smoothstep(22.0, -34.0, p.y);
-          float wStreamX = -26.0 + sin(max(0.0, p.y - 14.0) * 0.14) * 3.6;
-          float inWestStream = smoothstep(5.2, 0.8, abs(p.x - wStreamX)) * smoothstep(8.0, 20.0, p.y);
-          float eStreamX = 6.0 + max(0.0, p.y - 10.0) * 0.46 + sin(max(0.0, p.y - 10.0) * 0.14) * 3.0 + smoothstep(14.0, 26.0, p.y) * 6.0;
-          float inEastStream = smoothstep(5.4, 0.8, abs(p.x - eStreamX)) * smoothstep(6.0, 18.0, p.y);
-          float inChannel = clamp(inMainChannel + inWestStream + inEastStream, 0.0, 1.0);
-          float ribbon = smoothstep(0.55, 0.79, flowVal * 0.62 + fineFlow * 0.38);
-          float thinSpark = smoothstep(0.64, 0.86, fineFlow) * smoothstep(0.35, 0.90, abs(advWaveA));
-          float currentStreaks = (ribbon * 0.75 + thinSpark * 0.55) * (0.14 + inChannel * 0.82);
+          // Channel-fitted curvilinear river filaments parallel to banks + calm Mirror Lake core
+          float gCenter = -45.0 + (p.y + 38.0) * 0.48 + sin(p.y * 0.08) * 2.2;
+          float gAcross = p.x - gCenter;
+          float inMainChannel = smoothstep(16.0, 2.5, abs(gAcross)) * smoothstep(4.0, -34.0, p.y);
+
+          float wZCoord = max(0.0, p.y - 14.0);
+          float wStreamX = -26.0 + sin(wZCoord * 0.14) * 3.6;
+          float wAcross = p.x - wStreamX;
+          float inWestStream = smoothstep(4.6, 0.9, abs(wAcross)) * smoothstep(9.0, 19.0, p.y);
+
+          float eZCoord = max(0.0, p.y - 10.0);
+          float eStreamX = 6.0 + eZCoord * 0.46 + sin(eZCoord * 0.14) * 3.0 + smoothstep(14.0, 26.0, p.y) * 6.0;
+          float eAcross = p.x - eStreamX;
+          float inEastStream = smoothstep(5.0, 0.9, abs(eAcross)) * smoothstep(7.0, 17.0, p.y);
+
+          // Parabolic river velocity profile: faster near center thalweg, gentler near shoreline
+          float wCore = clamp(1.0 - (wAcross * wAcross) / 14.0, 0.0, 1.0);
+          float eCore = clamp(1.0 - (eAcross * eAcross) / 16.0, 0.0, 1.0);
+          float gCore = clamp(1.0 - (gAcross * gAcross) / 90.0, 0.0, 1.0);
+
+          // Curvilinear channel-aligned white current lanes bending cleanly with bank curvature
+          float wWave = 0.5 + 0.5 * sin(wAcross * 2.4 + sin(p.y * 0.18 - uTime * 1.4) * 0.7) * sin(p.y * 0.52 - uTime * (2.6 + wCore * 1.4) + sin(wAcross * 1.7));
+          float eWave = 0.5 + 0.5 * sin(eAcross * 2.2 + sin(p.y * 0.16 - uTime * 1.3) * 0.7) * sin(p.y * 0.48 - uTime * (2.5 + eCore * 1.35) + sin(eAcross * 1.6));
+          float gWave = 0.5 + 0.5 * sin(gAcross * 1.2 + p.y * 0.32 - uTime * (1.8 + gCore * 1.1));
+
+          float wFilament = smoothstep(0.66, 0.92, wWave * 0.68 + fineFlow * 0.32) * inWestStream * (0.45 + 0.55 * wCore);
+          float eFilament = smoothstep(0.66, 0.92, eWave * 0.68 + fineFlow * 0.32) * inEastStream * (0.45 + 0.55 * eCore);
+          float gFilament = smoothstep(0.68, 0.92, gWave * 0.55 + flowVal * 0.45) * inMainChannel * (0.35 + 0.65 * gCore);
+
+          // Delicate shoreline eddy foam along river edges
+          float wBankFoam = smoothstep(4.2, 2.9, abs(wAcross)) * smoothstep(1.9, 3.1, abs(wAcross)) * smoothstep(12.0, 22.0, p.y) * smoothstep(0.58, 0.85, flowVal);
+          float eBankFoam = smoothstep(4.5, 3.1, abs(eAcross)) * smoothstep(2.1, 3.4, abs(eAcross)) * smoothstep(10.0, 20.0, p.y) * smoothstep(0.58, 0.85, flowVal);
+
+          // Calm serene Mirror Lake shimmer (subtle ripples without harsh diagonal streaks)
+          float lakeShimmer = smoothstep(0.76, 0.95, flowVal * 0.5 + fineFlow * 0.5) * smoothstep(0.45, 0.92, abs(advWaveA)) * 0.16;
+          float currentStreaks = clamp((wFilament + eFilament) * 0.72 + gFilament * 0.58 + (wBankFoam + eBankFoam) * 0.45 + lakeShimmer, 0.0, 1.0);
 
           // Swirling upstream collars & trailing downstream V-wakes around submerged/emergent boulders
           float rockFoam = 0.0;

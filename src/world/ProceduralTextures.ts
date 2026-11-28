@@ -66,7 +66,7 @@ export function getWorldTextures(): WorldTextureSet {
 
   // 2. Cobblestone Terrace Texture (Reference 3 courtyard paving!)
   const [cC, cCtx] = makeCanvas(256, 256);
-  cCtx.fillStyle = '#3a4254';
+  cCtx.fillStyle = '#4e5a70';
   cCtx.fillRect(0, 0, 256, 256);
   const rows = 16;
   const rowH = 256 / rows;
@@ -75,10 +75,10 @@ export function getWorldTextures(): WorldTextureSet {
     for (let c = -1; c < 10; c++) {
       const bx = c * 32 + offset;
       const by = r * rowH;
-      const shade = 110 + ((r * 31 + c * 47) % 55);
-      cCtx.fillStyle = `rgb(${shade},${shade + 10},${shade + 26})`;
+      const shade = 136 + ((r * 31 + c * 47) % 58);
+      cCtx.fillStyle = `rgb(${shade},${shade + 12},${shade + 28})`;
       cCtx.fillRect(bx + 2, by + 2, 28, rowH - 3);
-      cCtx.fillStyle = `rgba(220,232,250,0.35)`;
+      cCtx.fillStyle = `rgba(235,244,255,0.45)`;
       cCtx.fillRect(bx + 2, by + 2, 28, 2);
     }
   }
@@ -86,17 +86,17 @@ export function getWorldTextures(): WorldTextureSet {
 
   // 3. Stone Brick Wall Texture (Gothic Sanctuary & Castle Ruins)
   const [sC, sCtx] = makeCanvas(256, 256);
-  sCtx.fillStyle = '#252c3b';
+  sCtx.fillStyle = '#3a465c';
   sCtx.fillRect(0, 0, 256, 256);
   for (let r = 0; r < 12; r++) {
     const y = r * (256 / 12);
     const off = (r % 2) * 24;
     for (let c = -1; c < 7; c++) {
       const x = c * 48 + off;
-      const v = 90 + ((r * 19 + c * 37) % 52);
-      sCtx.fillStyle = `rgb(${v},${v + 12},${v + 28})`;
+      const v = 122 + ((r * 19 + c * 37) % 56);
+      sCtx.fillStyle = `rgb(${v},${v + 14},${v + 30})`;
       sCtx.fillRect(x + 2, y + 2, 44, 256 / 12 - 3);
-      sCtx.strokeStyle = 'rgba(200,218,242,0.28)';
+      sCtx.strokeStyle = 'rgba(220,234,255,0.36)';
       sCtx.strokeRect(x + 3, y + 3, 42, 256 / 12 - 5);
     }
   }
@@ -104,12 +104,12 @@ export function getWorldTextures(): WorldTextureSet {
 
   // 4. Diagonal Shingle Roof Texture (creates crisp '/' '\' roof hatching like Ref 3!)
   const [rC, rCtx] = makeCanvas(256, 256);
-  rCtx.fillStyle = '#2d374c';
+  rCtx.fillStyle = '#42506b';
   rCtx.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 12) {
-    rCtx.fillStyle = y % 24 === 0 ? '#6e81a3' : '#4a5a78';
+    rCtx.fillStyle = y % 24 === 0 ? '#8ba2c7' : '#65799c';
     rCtx.fillRect(0, y, 256, 4);
-    rCtx.strokeStyle = '#9db4d9';
+    rCtx.strokeStyle = '#bdd0f0';
     rCtx.lineWidth = 2;
     for (let x = -16; x < 272; x += 16) {
       rCtx.beginPath();
@@ -138,13 +138,13 @@ export function getWorldTextures(): WorldTextureSet {
 
   // 6. Timber Wood Plank Texture (Bridges, Stables, Pagoda, Torii)
   const [tmC, tmCtx] = makeCanvas(256, 256);
-  tmCtx.fillStyle = '#5c4636';
+  tmCtx.fillStyle = '#755943';
   tmCtx.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 16) {
-    tmCtx.fillStyle = '#302218';
+    tmCtx.fillStyle = '#402e20';
     tmCtx.fillRect(0, y, 256, 2);
-    tmCtx.fillStyle = '#8f7058';
-    tmCtx.fillRect(0, y + 3, 256, 3);
+    tmCtx.fillStyle = '#ad8b6e';
+    tmCtx.fillRect(0, y + 3, 256, 4);
   }
   const timberWood = finalizeTexture(tmC, 2, 2);
 

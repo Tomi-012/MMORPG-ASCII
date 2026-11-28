@@ -560,18 +560,24 @@ export function buildTerrainAndProps(): WorldBuildResult {
     [-25.5, -5.5, 1.3, 'autumn'],
     [7.5, -12.0, 1.35, 'autumn'],
 
-    // SAKURA BLOSSOM GROVE (-48, -4) - 11 blooming cherry trees!
-    [-54, -10, 1.42, 'sakura'],
-    [-42, -11, 1.38, 'sakura'],
-    [-56, 2, 1.45, 'sakura'],
-    [-40, 3, 1.32, 'sakura'],
-    [-48, -14, 1.40, 'sakura'],
-    [-58, -5, 1.35, 'sakura'],
-    [-38, -5, 1.28, 'sakura'],
-    [-50, 7, 1.42, 'sakura'],
-    [-43, 8, 1.30, 'sakura'],
+    // SAKURA BLOSSOM GROVE (-48, -4) - 15 organically scattered Japanese cherry clusters around Pavilion (clear r < 5.4m & SE approach)
+    [-53.5, -10.5, 1.42, 'sakura'],
+    [-48.8, -11.6, 1.16, 'sakura'],
+    [-57.5, -6.2, 1.36, 'sakura'],
+    [-41.5, -10.2, 1.34, 'sakura'],
+    [-37.8, -6.4, 1.12, 'sakura'],
+    [-56.2, 0.8, 1.26, 'sakura'],
+    [-52.0, 4.8, 1.44, 'sakura'],
+    [-58.5, 6.5, 1.10, 'sakura'],
+    [-46.4, 6.2, 1.16, 'sakura'],
+    [-40.2, 4.2, 1.30, 'sakura'],
+    [-42.5, 10.2, 1.38, 'sakura'],
+    [-54.0, -16.5, 1.28, 'sakura'],
+    [-44.5, -15.8, 1.22, 'sakura'],
+    [-34.5, 0.5, 1.22, 'sakura'],
+    [-35.0, -12.5, 1.16, 'willow'],
     // Sakura framing Crimson Torii Village & North City Gate
-    [-38, 22, 1.32, 'sakura'],
+    [-25, 20, 1.30, 'sakura'],
     [-12, 42, 1.28, 'sakura'],
 
     // Northern meadow & waterfall rim
@@ -584,17 +590,41 @@ export function buildTerrainAndProps(): WorldBuildResult {
     [12, -26, 1.3, 'sage'],
     [4.5, -21, 1.25, 'willow'],
 
-    // Western & Eastern Riverbanks (willows & sage along flowing streams!)
+    // Western & Eastern Riverbanks + Mirror Lake Shoreline Blossom, Willow & Autumn Trees
+    [-20.4, 16.5, 1.24, 'sakura'],
+    [-31.8, 18.0, 1.32, 'willow'],
     [-31, 24, 1.35, 'willow'],
     [-20, 22, 1.3, 'willow'],
+    [-19.2, 26.5, 1.28, 'autumn'],
+    [-19.8, 31.5, 1.22, 'sakura'],
     [-18, 36, 1.32, 'willow'],
+    [-21.8, 41.0, 1.34, 'willow'],
+    [-32.5, 43.0, 1.28, 'sakura'],
     [-32, 48, 1.38, 'sage'],
+    [-22.5, 50.5, 1.26, 'autumn'],
+    [-33.0, 54.0, 1.32, 'willow'],
     [-29, 60, 1.42, 'pine'],
+    [-20.8, 59.5, 1.25, 'sage'],
+    [-34.2, 64.5, 1.30, 'willow'],
     [-16, 26, 1.3, 'sage'],
+    [4.8, 14.5, 1.26, 'willow'],
+    [16.8, 13.8, 1.24, 'sakura'],
     [12, 22, 1.35, 'willow'],
+    [12.5, 25.5, 1.30, 'autumn'],
+    [27.5, 24.5, 1.32, 'willow'],
+    [16.2, 32.5, 1.24, 'sakura'],
+    [29.2, 36.5, 1.34, 'willow'],
+    [18.5, 43.5, 1.26, 'autumn'],
+    [31.8, 46.5, 1.30, 'sage'],
+    [24.5, 53.5, 1.28, 'willow'],
+    [38.5, 55.5, 1.32, 'autumn'],
     [25, 14, 1.3, 'pine'],
     [26, 32, 1.35, 'willow'],
     [12, 44, 1.32, 'sage'],
+    [-27.5, -13.0, 1.26, 'sakura'],
+    [-27.0, 5.5, 1.30, 'willow'],
+    [-14.5, 16.5, 1.25, 'sakura'],
+    [8.5, 1.5, 1.28, 'willow'],
 
     // Filling formerly bare Southern, Eastern & Northern Hillsides
     [-68, -28, 1.5, 'pine'],
@@ -653,13 +683,17 @@ export function buildTerrainAndProps(): WorldBuildResult {
     [-32, -4],
     [-22, 22],
   ];
-  for (const [lx, lz] of roadLanterns) {
+  for (let i = 0; i < roadLanterns.length; i++) {
+    const [lx, lz] = roadLanterns[i];
     const ly = getTerrainHeight(lx, lz);
     if (ly < 0.08) continue;
     const l = createStoneLantern(stoneMat, lanternGlowMat);
     l.position.set(lx, ly, lz);
     group.add(l);
     obstacles.push({ x: lx, z: lz, radius: 0.55 });
+    if (i % 3 === 1) {
+      lightAnchors.push({ x: lx, y: ly + 2.2, z: lz, color: 0xffb35a, intensity: 11, distance: 18, phase: i * 0.9 });
+    }
   }
 
   // Waterfall backstop cliff collision

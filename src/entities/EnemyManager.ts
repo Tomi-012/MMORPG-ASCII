@@ -47,7 +47,9 @@ export interface EnemyEntity {
   rightLegPivot?: THREE.Group;
   leftKneePivot?: THREE.Group;
   rightKneePivot?: THREE.Group;
+  lowerSpinePivot?: THREE.Group;
   torsoPivot?: THREE.Group;
+  neckPivot?: THREE.Group;
   headPivot?: THREE.Group;
   quadLegs?: { upper: THREE.Group; lower: THREE.Group; isHind: boolean }[];
   spiderLegs?: { coxa: THREE.Group; knee: THREE.Group; side: number; idx: number }[];
@@ -74,12 +76,12 @@ export interface EnemyAttackHit {
 function createSculptedTorso(wScale: number, dScale: number, height: number): THREE.BufferGeometry {
   const pts = [
     new THREE.Vector2(0.01, -0.5),
-    new THREE.Vector2(0.21, -0.49),
-    new THREE.Vector2(0.22, -0.28),
-    new THREE.Vector2(0.255, -0.04),
-    new THREE.Vector2(0.32, 0.24),
-    new THREE.Vector2(0.305, 0.40),
-    new THREE.Vector2(0.19, 0.49),
+    new THREE.Vector2(0.165, -0.48),
+    new THREE.Vector2(0.155, -0.26),
+    new THREE.Vector2(0.185, -0.02),
+    new THREE.Vector2(0.232, 0.24),
+    new THREE.Vector2(0.226, 0.40),
+    new THREE.Vector2(0.118, 0.49),
     new THREE.Vector2(0.01, 0.5),
   ];
   const geo = new THREE.LatheGeometry(pts, 14);
@@ -403,26 +405,30 @@ export class EnemyManager {
     const g = new THREE.Group();
     const bodyMeshes: THREE.Mesh[] = [];
 
+    const baseCol = new THREE.Color(cfg.color);
+    const minLuma = Math.max(baseCol.r, baseCol.g, baseCol.b);
+    const displayCol = minLuma < 0.28 ? baseCol.clone().lerp(new THREE.Color(0x526580), 0.36) : baseCol.clone();
     const mainMat = new THREE.MeshStandardMaterial({
-      color: cfg.color,
+      color: displayCol.getHex(),
       map: isDummy || isBeast ? null : tex,
-      roughness: isBeast ? 0.78 : 0.42,
-      metalness: isDummy || isBeast ? 0.14 : 0.62,
-      emissive: new THREE.Color(cfg.color).multiplyScalar(isBoss ? 0.34 : 0.22).getHex(),
-      emissiveIntensity: isBoss ? 0.48 : 0.26,
+      roughness: isBeast ? 0.72 : 0.38,
+      metalness: isDummy || isBeast ? 0.14 : 0.60,
+      emissive: displayCol.clone().multiplyScalar(isBoss ? 0.44 : 0.34).getHex(),
+      emissiveIntensity: isBoss ? 0.56 : 0.44,
     });
+    const accCol = new THREE.Color(cfg.accent);
     const accentMat = new THREE.MeshStandardMaterial({
       color: cfg.accent,
-      roughness: 0.34,
+      roughness: 0.32,
       metalness: 0.56,
-      emissive: new THREE.Color(cfg.accent).multiplyScalar(isBoss ? 0.42 : 0.24).getHex(),
-      emissiveIntensity: isBoss ? 0.58 : 0.30,
+      emissive: accCol.clone().multiplyScalar(isBoss ? 0.52 : 0.38).getHex(),
+      emissiveIntensity: isBoss ? 0.66 : 0.52,
     });
     const skinToneMat = new THREE.MeshStandardMaterial({
-      color: cfg.archetype === 'bossOni' ? 0x993038 : 0x8ea0b2,
-      roughness: 0.62,
-      emissive: 0x161c26,
-      emissiveIntensity: 0.2,
+      color: cfg.archetype === 'bossOni' ? 0xb83c46 : 0xb4c4d8,
+      roughness: 0.54,
+      emissive: cfg.archetype === 'bossOni' ? 0x421418 : 0x2a3548,
+      emissiveIntensity: 0.42,
     });
 
     const addBody = (mesh: THREE.Mesh, parent: THREE.Object3D = g) => {
@@ -439,7 +445,9 @@ export class EnemyManager {
     let rightLegPivot: THREE.Group | undefined;
     let leftKneePivot: THREE.Group | undefined;
     let rightKneePivot: THREE.Group | undefined;
+    let lowerSpinePivot: THREE.Group | undefined;
     let torsoPivot: THREE.Group | undefined;
+    let neckPivot: THREE.Group | undefined;
     let headPivot: THREE.Group | undefined;
     let tailPivot: THREE.Group | undefined;
     let orbitGroup: THREE.Group | undefined;
@@ -678,26 +686,28 @@ export class EnemyManager {
         quadLegs.push({ upper, lower, isHind: s.isHind });
       }
     } else {
-      // === ARTICULATED SCULPTED HUMANOID MONSTERS & BOSSES ===
+      // === ARTICULATED 7.8-HEAD SCULPTED HUMANOID MONSTERS & BOSSES ===
       const isHeavy = cfg.archetype === 'bossOni' || cfg.archetype === 'bossShogun' || cfg.archetype === 'knight';
-      const broad = cfg.archetype === 'bossOni' ? 1.24 : cfg.archetype === 'bossShogun' ? 1.18 : isHeavy ? 1.08 : 0.96;
+      const broad = cfg.archetype === 'bossOni' ? 1.18 : cfg.archetype === 'bossShogun' ? 1.12 : isHeavy ? 1.06 : 0.98;
 
-      // Pelvis + Skirt / Hakama
-      const pelvis = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.22 * broad, 0.25 * broad, 0.24, 12), mainMat));
-      pelvis.position.y = 0.98;
+      // Pelvis & Belt at 0.96m hip height
+      const pelvis = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.16 * broad, 0.18 * broad, 0.20, 12), mainMat));
+      pelvis.position.y = 0.96;
+      const hipBelt = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.185 * broad, 0.185 * broad, 0.08, 12), accentMat));
+      hipBelt.position.y = 1.02;
 
-      // Legs (2-segment Thigh -> Knee -> Shin -> Boot)
+      // 2-Segment Proportional Legs (0.44m thigh + 0.44m shin -> foot sole y=0)
       const makeLeg = (side: number) => {
         const hip = new THREE.Group();
-        hip.position.set(side * 0.17 * broad, 0.94, 0);
-        addBody(new THREE.Mesh(createLimbSeg(0.135 * broad, 0.12 * broad, 0.095 * broad, 0.46), mainMat), hip);
+        hip.position.set(side * 0.108 * broad, 0.92, 0);
+        addBody(new THREE.Mesh(createLimbSeg(0.106 * broad, 0.095 * broad, 0.078 * broad, 0.44), mainMat), hip);
         const knee = new THREE.Group();
-        knee.position.y = -0.46;
-        addBody(new THREE.Mesh(new THREE.SphereGeometry(0.095 * broad, 8, 8), accentMat), knee);
-        addBody(new THREE.Mesh(createLimbSeg(0.102 * broad, 0.112 * broad, 0.072 * broad, 0.46), mainMat), knee);
-        const boot = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.105 * broad, 8, 6), skinToneMat), knee);
-        boot.scale.set(0.88, 0.62, 1.55);
-        boot.position.set(0, -0.46, 0.06);
+        knee.position.y = -0.44;
+        addBody(new THREE.Mesh(new THREE.SphereGeometry(0.076 * broad, 8, 8), accentMat), knee);
+        addBody(new THREE.Mesh(createLimbSeg(0.080 * broad, 0.086 * broad, 0.056 * broad, 0.42), mainMat), knee);
+        const boot = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.082 * broad, 8, 6), skinToneMat), knee);
+        boot.scale.set(0.84, 0.62, 1.48);
+        boot.position.set(0, -0.43, 0.045);
         hip.add(knee);
         g.add(hip);
         return { hip, knee };
@@ -709,52 +719,67 @@ export class EnemyManager {
       rightLegPivot = rLeg.hip;
       rightKneePivot = rLeg.knee;
 
-      // Contoured Torso & Muscular Chest
+      // Dual-Spine Humanoid Torso (lowerSpine腰 -> torsoPivot thorax -> neckPivot -> headPivot)
+      lowerSpinePivot = new THREE.Group();
+      lowerSpinePivot.position.y = 1.04;
+      g.add(lowerSpinePivot);
+      const lumbar = addBody(
+        new THREE.Mesh(new THREE.CylinderGeometry(0.15 * broad, 0.16 * broad, 0.24, 12), mainMat),
+        lowerSpinePivot
+      );
+      lumbar.scale.set(1.04, 1.0, 0.84);
+      lumbar.position.y = 0.10;
+
       torsoPivot = new THREE.Group();
-      torsoPivot.position.y = 1.08;
-      g.add(torsoPivot);
+      torsoPivot.position.y = 0.20;
+      lowerSpinePivot.add(torsoPivot);
 
       const chestMesh = addBody(
-        new THREE.Mesh(createSculptedTorso(broad, 0.86, 0.72), mainMat),
+        new THREE.Mesh(createSculptedTorso(broad, 0.84, 0.50), mainMat),
         torsoPivot
       );
-      chestMesh.position.y = 0.36;
+      chestMesh.position.y = 0.10;
 
-      // Head + Neck
+      // Neck & Proportional 7.8-Head Oval Skull
+      neckPivot = new THREE.Group();
+      neckPivot.position.y = 0.31;
+      torsoPivot.add(neckPivot);
+      const neck = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.082, 0.12, 8), skinToneMat), neckPivot);
+      neck.position.y = 0.04;
+
       headPivot = new THREE.Group();
-      headPivot.position.y = 0.74;
-      torsoPivot.add(headPivot);
+      headPivot.position.y = 0.08;
+      neckPivot.add(headPivot);
 
-      const neck = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.125, 0.16, 8), skinToneMat), headPivot);
-      neck.position.y = 0.06;
-      const head = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.205, 12, 10), skinToneMat), headPivot);
-      head.scale.set(0.95, 1.06, 0.98);
-      head.position.y = 0.24;
+      const head = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.122, 12, 10), skinToneMat), headPivot);
+      head.scale.set(0.95, 1.08, 0.98);
+      head.position.y = 0.145;
+      const jaw = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.072, 0.10, 10), skinToneMat), headPivot);
+      jaw.position.set(0, 0.072, 0.018);
 
-      // Glowing sinister eyes
+      // Crisp luminous warrior eyes
       for (const side of [-1, 1]) {
-        const eye = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), accentMat), headPivot);
-        eye.position.set(side * 0.072, 0.25, 0.185);
+        const eye = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), accentMat), headPivot);
+        eye.position.set(side * 0.044, 0.142, 0.112);
       }
 
-      // 2-Segment Arms resting in realistic martial stance (NOT stiff T-pose!)
+      // 2-Segment Proportional Arms (0.31m + 0.27m) in Relaxed Martial Guard
       const makeArm = (side: number) => {
         const sh = new THREE.Group();
-        sh.position.set(side * 0.36 * broad, 0.64, 0);
-        // Sculpted Rounded Shoulder Pauldron
-        const pld = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.165 * broad, 10, 8), accentMat), sh);
-        pld.scale.set(1.18, 0.85, 1.12);
-        pld.position.set(side * 0.04, 0.02, 0);
+        sh.position.set(side * 0.22 * broad, 0.28, 0);
+        const pld = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.115 * broad, 10, 8), accentMat), sh);
+        pld.scale.set(1.12, 0.85, 1.08);
+        pld.position.set(side * 0.035, 0.02, 0);
 
-        addBody(new THREE.Mesh(createLimbSeg(0.108 * broad, 0.096 * broad, 0.08 * broad, 0.35), mainMat), sh);
+        addBody(new THREE.Mesh(createLimbSeg(0.078 * broad, 0.068 * broad, 0.056 * broad, 0.31), mainMat), sh);
 
         const el = new THREE.Group();
-        el.position.y = -0.35;
-        el.rotation.x = -0.48;
-        addBody(new THREE.Mesh(createLimbSeg(0.084 * broad, 0.08 * broad, 0.064 * broad, 0.33), mainMat), el);
+        el.position.y = -0.31;
+        el.rotation.x = -0.46;
+        addBody(new THREE.Mesh(createLimbSeg(0.060 * broad, 0.058 * broad, 0.046 * broad, 0.27), mainMat), el);
 
-        const fist = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.078 * broad, 8, 6), skinToneMat), el);
-        fist.position.y = -0.34;
+        const fist = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.056 * broad, 8, 6), skinToneMat), el);
+        fist.position.y = -0.27;
         sh.add(el);
         torsoPivot!.add(sh);
         return { sh, el };
@@ -767,116 +792,116 @@ export class EnemyManager {
       rightElbowPivot = rArm.el;
 
       if (cfg.archetype === 'ashigaru') {
-        const jingasa = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.22, 16), accentMat), headPivot);
-        jingasa.position.y = 0.42;
+        const jingasa = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.15, 16), accentMat), headPivot);
+        jingasa.position.y = 0.25;
 
-        // Long Yari Spear held in right hand
-        const pole = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 2.75, 6), mainMat), rightElbowPivot);
+        const pole = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.030, 2.35, 6), mainMat), rightElbowPivot);
         pole.rotation.x = Math.PI * 0.46;
-        pole.position.set(0, -0.30, 0.52);
-        const blade = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.48, 4), accentMat), rightElbowPivot);
+        pole.position.set(0, -0.25, 0.46);
+        const blade = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.42, 4), accentMat), rightElbowPivot);
         blade.rotation.x = Math.PI * 0.46;
-        blade.position.set(0, -0.22, 1.92);
+        blade.position.set(0, -0.18, 1.66);
       } else if (cfg.archetype === 'ronin') {
-        const kasa = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.64, 0.26, 18), mainMat), headPivot);
-        kasa.position.y = 0.42;
+        const kasa = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.41, 0.17, 18), accentMat), headPivot);
+        kasa.position.y = 0.24;
         const scarfCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, 0.68, -0.14),
-          new THREE.Vector3(-0.18, 0.42, -0.34),
-          new THREE.Vector3(-0.32, 0.14, -0.48),
+          new THREE.Vector3(0, 0.32, -0.11),
+          new THREE.Vector3(-0.14, 0.12, -0.28),
+          new THREE.Vector3(-0.24, -0.12, -0.38),
         ]);
-        addBody(new THREE.Mesh(new THREE.TubeGeometry(scarfCurve, 6, 0.07, 6, false), accentMat), torsoPivot);
+        addBody(new THREE.Mesh(new THREE.TubeGeometry(scarfCurve, 6, 0.05, 6, false), accentMat), torsoPivot);
 
-        addBody(new THREE.Mesh(createCurvedBlade(1.42, 0.055, 0.14), accentMat), rightElbowPivot).position.set(0, -0.34, 0.08);
-        addBody(new THREE.Mesh(createCurvedBlade(1.15, 0.048, 0.10), accentMat), leftElbowPivot).position.set(0, -0.34, 0.08);
+        addBody(new THREE.Mesh(createCurvedBlade(1.32, 0.048, 0.12), accentMat), rightElbowPivot).position.set(0, -0.27, 0.06);
+        addBody(new THREE.Mesh(createCurvedBlade(1.06, 0.042, 0.09), accentMat), leftElbowPivot).position.set(0, -0.27, 0.06);
       } else if (cfg.archetype === 'onmyoji') {
-        const skirt = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.56, 0.92, 14), mainMat), g);
-        skirt.position.y = 0.52;
-        const eboshi = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.64, 8), accentMat), headPivot);
-        eboshi.position.y = 0.58;
+        const skirt = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.38, 0.88, 14), mainMat), g);
+        skirt.position.y = 0.48;
+        const eboshi = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.42, 8), accentMat), headPivot);
+        eboshi.position.y = 0.36;
 
-        const staff = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 2.0, 6), accentMat), rightElbowPivot);
+        const staff = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 1.85, 6), accentMat), rightElbowPivot);
         staff.rotation.x = Math.PI * 0.44;
-        staff.position.set(0, -0.28, 0.35);
+        staff.position.set(0, -0.24, 0.32);
 
         orbitGroup = new THREE.Group();
-        orbitGroup.position.y = 0.45;
+        orbitGroup.position.y = 0.15;
         torsoPivot.add(orbitGroup);
         for (let o = 0; o < 3; o++) {
           const a = (o / 3) * Math.PI * 2;
-          const orb = addBody(new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), accentMat), orbitGroup);
-          orb.position.set(Math.cos(a) * 0.92, 0, Math.sin(a) * 0.92);
+          const orb = addBody(new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), accentMat), orbitGroup);
+          orb.position.set(Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72);
         }
       } else if (cfg.archetype === 'knight') {
-        const helm = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.245, 12, 10), mainMat), headPivot);
-        helm.position.y = 0.25;
-        const plume = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 0.45, 8), accentMat), headPivot);
-        plume.position.set(0, 0.46, -0.14);
+        const helm = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.155, 12, 10), mainMat), headPivot);
+        helm.position.y = 0.165;
+        const visorTrim = addBody(new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.022, 6, 14), accentMat), headPivot);
+        visorTrim.rotation.x = Math.PI / 2;
+        visorTrim.position.y = 0.16;
+        const plume = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.085, 0.34, 8), accentMat), headPivot);
+        plume.position.set(0, 0.32, -0.10);
         plume.rotation.x = 0.72;
 
-        // Curved Steel Shield on left forearm + Broadsword on right forearm
-        const shield = addBody(new THREE.Mesh(createCurvedShield(0.95, 0.48), accentMat), leftElbowPivot);
-        shield.position.set(-0.08, -0.22, 0.18);
-        const sword = addBody(new THREE.Mesh(createCurvedBlade(1.58, 0.065, 0.02), mainMat), rightElbowPivot);
-        sword.position.set(0, -0.34, 0.08);
+        const shield = addBody(new THREE.Mesh(createCurvedShield(0.84, 0.40), accentMat), leftElbowPivot);
+        shield.position.set(-0.06, -0.18, 0.15);
+        const sword = addBody(new THREE.Mesh(createCurvedBlade(1.42, 0.056, 0.02), accentMat), rightElbowPivot);
+        sword.position.set(0, -0.27, 0.06);
       } else if (cfg.archetype === 'bossOni') {
-        // Towering Muscular Horned Oni Warlord
         for (const hs of [-1, 1]) {
           const hornCurve = new THREE.CatmullRomCurve3([
-            new THREE.Vector3(hs * 0.14, 0.36, 0.05),
-            new THREE.Vector3(hs * 0.28, 0.56, 0.10),
-            new THREE.Vector3(hs * 0.24, 0.78, 0.20),
+            new THREE.Vector3(hs * 0.09, 0.24, 0.04),
+            new THREE.Vector3(hs * 0.19, 0.38, 0.07),
+            new THREE.Vector3(hs * 0.16, 0.54, 0.14),
           ]);
-          addBody(new THREE.Mesh(new THREE.TubeGeometry(hornCurve, 6, 0.065, 6, false), accentMat), headPivot);
+          addBody(new THREE.Mesh(new THREE.TubeGeometry(hornCurve, 6, 0.045, 6, false), accentMat), headPivot);
 
-          const tusk = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.12, 5), accentMat), headPivot);
-          tusk.position.set(hs * 0.09, 0.12, 0.20);
+          const tusk = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.09, 5), accentMat), headPivot);
+          tusk.position.set(hs * 0.06, 0.08, 0.125);
         }
 
-        // Giant Spiked Kanabo Warclub
-        const club = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.08, 2.25, 10), accentMat), rightElbowPivot);
+        const club = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.06, 1.98, 10), accentMat), rightElbowPivot);
         club.rotation.x = Math.PI * 0.44;
-        club.position.set(0, -0.26, 0.65);
+        club.position.set(0, -0.22, 0.58);
 
         this.lightAnchors.push({
           x: cfg.x,
           y: getEntityGroundY(cfg.x, cfg.z) + 2.6,
           z: cfg.z,
           color: 0xff6b30,
-          intensity: 14,
-          distance: 18,
+          intensity: 17,
+          distance: 22,
         });
       } else if (cfg.archetype === 'bossShogun') {
-        // Towering O-Yoroi Fallen Shogun with Golden Kuwagata Horns & Twin Blazing Odachi
-        const kabuto = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 10), mainMat), headPivot);
-        kabuto.position.y = 0.27;
+        const kabuto = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.168, 14, 10), mainMat), headPivot);
+        kabuto.position.y = 0.175;
+        const kRim = addBody(new THREE.Mesh(new THREE.TorusGeometry(0.172, 0.024, 6, 16), accentMat), headPivot);
+        kRim.rotation.x = Math.PI / 2;
+        kRim.position.y = 0.125;
         for (const hs of [-1, 1]) {
           const crestCurve = new THREE.CatmullRomCurve3([
-            new THREE.Vector3(hs * 0.08, 0.42, 0.22),
-            new THREE.Vector3(hs * 0.26, 0.58, 0.24),
-            new THREE.Vector3(hs * 0.36, 0.84, 0.20),
+            new THREE.Vector3(hs * 0.06, 0.26, 0.14),
+            new THREE.Vector3(hs * 0.18, 0.38, 0.15),
+            new THREE.Vector3(hs * 0.25, 0.56, 0.12),
           ]);
-          addBody(new THREE.Mesh(new THREE.TubeGeometry(crestCurve, 6, 0.045, 6, false), accentMat), headPivot);
+          addBody(new THREE.Mesh(new THREE.TubeGeometry(crestCurve, 6, 0.032, 6, false), accentMat), headPivot);
         }
 
-        // Curved tattered war cape behind back
-        const capeCurve = createCurvedShield(1.5, 0.82);
+        const capeCurve = createCurvedShield(1.28, 0.62);
         capeCurve.rotateY(Math.PI);
         const cape = addBody(new THREE.Mesh(capeCurve, accentMat), torsoPivot);
-        cape.position.set(0, -0.05, 0.05);
+        cape.position.set(0, -0.24, 0.06);
 
         for (const elPiv of [rightElbowPivot, leftElbowPivot]) {
-          const odachi = addBody(new THREE.Mesh(createCurvedBlade(2.15, 0.068, 0.24), accentMat), elPiv);
-          odachi.position.set(0, -0.34, 0.08);
+          const odachi = addBody(new THREE.Mesh(createCurvedBlade(1.92, 0.056, 0.20), accentMat), elPiv);
+          odachi.position.set(0, -0.27, 0.06);
         }
 
         this.lightAnchors.push({
           x: cfg.x,
           y: getEntityGroundY(cfg.x, cfg.z) + 2.8,
           z: cfg.z,
-          color: 0xff5a30,
-          intensity: 16,
-          distance: 20,
+          color: 0xff6836,
+          intensity: 19,
+          distance: 24,
         });
       }
     }
@@ -926,7 +951,9 @@ export class EnemyManager {
       rightLegPivot,
       leftKneePivot,
       rightKneePivot,
+      lowerSpinePivot,
       torsoPivot,
+      neckPivot,
       headPivot,
       quadLegs,
       spiderLegs,
@@ -1136,45 +1163,61 @@ export class EnemyManager {
           e.pos.z
         );
       } else {
-        // Naturalistic 2-segment Humanoid Patrol, Breathing Idle & Weapon Strike Windup
+        // Fluid 7.8-Head Humanoid Patrol, Contrapposto Breathing Idle & Weapon Strike Windup
         const sL = Math.sin(e.gaitPhase);
-        const sR = Math.sin(e.gaitPhase + Math.PI);
+        const cL = Math.cos(e.gaitPhase);
+        const sR = -sL;
+        const breath = Math.sin(time * 2.1 + e.patrolPhase);
+        const idleSway = Math.sin(time * 0.95 + e.patrolPhase);
+
         if (e.leftLegPivot && e.rightLegPivot && e.leftKneePivot && e.rightKneePivot) {
-          e.leftLegPivot.rotation.x = sL * 0.58 * moveMix;
-          e.rightLegPivot.rotation.x = sR * 0.58 * moveMix;
-          e.leftKneePivot.rotation.x = Math.max(0, -sL) * 0.72 * moveMix + 0.08;
-          e.rightKneePivot.rotation.x = Math.max(0, -sR) * 0.72 * moveMix + 0.08;
+          const idleStance = idleSway * 0.04;
+          e.leftLegPivot.rotation.x = THREE.MathUtils.lerp(-0.06 + idleStance, sL * 0.56, moveMix);
+          e.rightLegPivot.rotation.x = THREE.MathUtils.lerp(0.08 - idleStance, sR * 0.56, moveMix);
+          e.leftKneePivot.rotation.x = THREE.MathUtils.lerp(0.08, Math.max(0, -sL) * 0.72 + 0.06, moveMix);
+          e.rightKneePivot.rotation.x = THREE.MathUtils.lerp(0.07, Math.max(0, -sR) * 0.72 + 0.06, moveMix);
+        }
+        if (e.lowerSpinePivot) {
+          e.lowerSpinePivot.rotation.y = THREE.MathUtils.lerp(idleSway * 0.05, -sL * 0.08, moveMix);
+          e.lowerSpinePivot.rotation.x = THREE.MathUtils.lerp(0.015 + breath * 0.012, 0.05, moveMix);
+          e.lowerSpinePivot.rotation.z = THREE.MathUtils.lerp(idleSway * 0.018, cL * 0.02, moveMix);
         }
         if (e.torsoPivot) {
-          e.torsoPivot.rotation.y = -sL * 0.16 * moveMix;
-          e.torsoPivot.rotation.x = 0.04 + moveMix * 0.14;
+          e.torsoPivot.rotation.y = THREE.MathUtils.lerp(-idleSway * 0.04, -sL * 0.11, moveMix);
+          e.torsoPivot.rotation.x = THREE.MathUtils.lerp(0.02 + breath * 0.022, 0.08, moveMix);
+        }
+        if (e.neckPivot) {
+          e.neckPivot.rotation.set(THREE.MathUtils.lerp(-0.02 - breath * 0.014, -0.06, moveMix), sL * 0.04 * moveMix, 0);
         }
         if (e.headPivot) {
-          e.headPivot.rotation.y = sL * 0.06 * moveMix + Math.sin(time * 0.9 + e.patrolPhase) * 0.08 * (1 - moveMix);
+          e.headPivot.rotation.y = sL * 0.05 * moveMix + Math.sin(time * 0.85 + e.patrolPhase) * 0.10 * (1 - moveMix);
+          e.headPivot.rotation.x = breath * 0.016 * (1 - moveMix);
         }
 
         if (e.rightArmPivot && e.leftArmPivot && e.rightElbowPivot && e.leftElbowPivot) {
           if (e.windupTimer > 0) {
             const wMax = e.isBoss ? 0.95 : 0.65;
             const prog = 1 - e.windupTimer / wMax;
+            if (e.torsoPivot) e.torsoPivot.rotation.y = 0.35 * prog;
             e.rightArmPivot.rotation.set(-2.0 * prog, 0, -0.35);
             e.rightElbowPivot.rotation.x = -0.3;
           } else if (e.swingTimer > 0) {
             const p = 1 - e.swingTimer / 0.36;
             const sw = Math.sin(p * Math.PI);
+            if (e.torsoPivot) e.torsoPivot.rotation.y = -0.65 * sw;
             e.rightArmPivot.rotation.set(-1.7 + sw * 2.1, -0.5 * sw, -0.3);
             e.rightElbowPivot.rotation.x = -0.2;
           } else {
-            e.leftArmPivot.rotation.set(-sL * 0.42 * moveMix - 0.14, 0, 0.12);
-            e.leftElbowPivot.rotation.x = -0.45 - Math.max(0, sL) * 0.25 * moveMix;
-            e.rightArmPivot.rotation.set(sL * 0.42 * moveMix - 0.22, 0, -0.14);
-            e.rightElbowPivot.rotation.x = -0.48 - Math.max(0, -sL) * 0.25 * moveMix;
+            e.leftArmPivot.rotation.set(THREE.MathUtils.lerp(-0.08 + breath * 0.025, -sL * 0.42 - 0.12, moveMix), 0, 0.11);
+            e.leftElbowPivot.rotation.x = THREE.MathUtils.lerp(-0.34 - breath * 0.03, -0.40 - Math.max(0, sL) * 0.28, moveMix);
+            e.rightArmPivot.rotation.set(THREE.MathUtils.lerp(-0.15 + breath * 0.025, sL * 0.42 - 0.18, moveMix), 0, -0.13);
+            e.rightElbowPivot.rotation.x = THREE.MathUtils.lerp(-0.42 - breath * 0.03, -0.44 - Math.max(0, -sL) * 0.28, moveMix);
           }
         }
 
         e.mesh.position.set(
           e.pos.x,
-          e.pos.y + Math.abs(Math.sin(e.gaitPhase)) * 0.05 * moveMix + Math.sin(time * 2.1 + e.patrolPhase) * 0.02,
+          e.pos.y + Math.abs(Math.sin(e.gaitPhase)) * 0.045 * moveMix + breath * 0.012 * (1 - moveMix),
           e.pos.z
         );
       }

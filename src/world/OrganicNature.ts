@@ -1104,3 +1104,250 @@ export class SakuraPetalSystem {
     this.material.dispose();
   }
 }
+
+function createBambooCulmTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#588c4b';
+    ctx.fillRect(0, 0, 64, 256);
+    for (let x = 0; x < 64; x += 4) {
+      ctx.fillStyle = x % 8 === 0 ? 'rgba(130, 184, 102, 0.25)' : 'rgba(34, 64, 30, 0.22)';
+      ctx.fillRect(x, 0, 2, 256);
+    }
+    for (let y = 18; y < 256; y += 36) {
+      ctx.fillStyle = '#2d4d25';
+      ctx.fillRect(0, y, 64, 4);
+      ctx.fillStyle = '#97c97a';
+      ctx.fillRect(0, y + 4, 64, 3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBambooLeafSprigTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 256, 256);
+    ctx.strokeStyle = '#588246';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(128, 250);
+    ctx.quadraticCurveTo(132, 160, 126, 62);
+    ctx.stroke();
+
+    const drawBlade = (
+      sx: number,
+      sy: number,
+      ex: number,
+      ey: number,
+      width: number,
+      tone: string
+    ) => {
+      const mx = (sx + ex) * 0.5;
+      const my = (sy + ey) * 0.5;
+      const dx = ex - sx;
+      const dy = ey - sy;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = (-dy / len) * width;
+      const ny = (dx / len) * width;
+      ctx.fillStyle = tone;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(mx + nx, my + ny, ex, ey);
+      ctx.quadraticCurveTo(mx - nx * 0.72, my - ny * 0.72, sx, sy);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    const blades: [number, number, number, number, number, string][] = [
+      [128, 224, 34, 198, 12, '#629c52'],
+      [128, 214, 224, 190, 12, '#5a914b'],
+      [128, 186, 24, 146, 13, '#6fae5b'],
+      [129, 178, 232, 142, 13, '#5d994e'],
+      [127, 144, 36, 94, 12, '#79ba64'],
+      [129, 138, 220, 88, 12, '#66a456'],
+      [126, 102, 58, 36, 11, '#84c76e'],
+      [128, 96, 198, 32, 11, '#70b05c'],
+      [126, 72, 124, 12, 11, '#8dd175'],
+    ];
+    for (const [sx, sy, ex, ey, w, tone] of blades) {
+      drawBlade(sx, sy, ex, ey, w, tone);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createBambooGrove(
+  centerX: number,
+  centerZ: number,
+  getHeight: (x: number, z: number) => number,
+  count = 44
+): {
+  group: THREE.Group;
+  update: (time: number) => void;
+  dispose: () => void;
+} {
+  const group = new THREE.Group();
+  const rng = mulberry32(88317);
+  const bambooUniforms = { uTime: { value: 0 } };
+
+  // Arching segmented bamboo culm geometry (base radius 0.068 tapering cleanly to 0.020)
+  const culmGeo = new THREE.CylinderGeometry(0.02, 0.068, 7.2, 7, 14, false);
+  culmGeo.translate(0, 3.6, 0);
+  const posAttr = culmGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < posAttr.count; i++) {
+    const py = posAttr.getY(i);
+    const hNorm = py / 7.2;
+    const nodeBulge = 1 + Math.pow(Math.max(0, Math.cos(py * Math.PI * 1.45)), 12) * 0.16;
+    const archX = Math.pow(hNorm, 2.0) * 0.68;
+    posAttr.setX(i, posAttr.getX(i) * nodeBulge + archX);
+    posAttr.setZ(i, posAttr.getZ(i) * nodeBulge);
+  }
+  culmGeo.computeVertexNormals();
+
+  const culmTex = createBambooCulmTexture();
+  const culmMat = new THREE.MeshStandardMaterial({
+    color: 0x7ab567,
+    map: culmTex,
+    roughness: 0.56,
+    metalness: 0.06,
+    emissive: 0x1d3b19,
+    emissiveIntensity: 0.36,
+  });
+  culmMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = bambooUniforms.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec3 bBase = vec3(0.0);
+        #ifdef USE_INSTANCING
+          bBase = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        #endif
+        float bH = clamp(position.y / 7.2, 0.0, 1.0);
+        float bSway = sin(uTime * 1.45 + bBase.x * 0.38 + bBase.z * 0.31) * 0.24 * (bH * bH);
+        float bZ = cos(uTime * 1.12 + bBase.z * 0.44 - bBase.x * 0.25) * 0.16 * (bH * bH);
+        transformed.x += bSway;
+        transformed.z += bZ;`
+      );
+  };
+
+  const culmMesh = new THREE.InstancedMesh(culmGeo, culmMat, count);
+
+  // Feathery arching crossed leaf-sprig cards branching from upper internodes
+  const sprigA = new THREE.PlaneGeometry(1.18, 1.32, 2, 4);
+  sprigA.translate(0, 0.56, 0);
+  const sPosA = sprigA.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < sPosA.count; i++) {
+    const sy = sPosA.getY(i);
+    sPosA.setZ(i, sPosA.getZ(i) - Math.pow(sy / 1.32, 1.8) * 0.28);
+  }
+  sprigA.computeVertexNormals();
+
+  const sprigTex = createBambooLeafSprigTexture();
+  const sprigMat = new THREE.MeshStandardMaterial({
+    color: 0x82c46c,
+    map: sprigTex,
+    alphaTest: 0.3,
+    side: THREE.DoubleSide,
+    roughness: 0.64,
+    emissive: 0x20401c,
+    emissiveIntensity: 0.38,
+  });
+  sprigMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = bambooUniforms.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec3 sBase = vec3(0.0);
+        #ifdef USE_INSTANCING
+          sBase = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        #endif
+        float tipW = clamp(position.y / 1.3, 0.0, 1.0);
+        transformed.x += sin(uTime * 2.1 + sBase.x * 0.7 + sBase.y * 0.4) * 0.18 * tipW;
+        transformed.z += cos(uTime * 1.7 + sBase.z * 0.65) * 0.14 * tipW;`
+      );
+  };
+
+  const sprigsPerCulm = 6;
+  const sprigMesh = new THREE.InstancedMesh(sprigA, sprigMat, count * sprigsPerCulm);
+  const dummy = new THREE.Object3D();
+  const sprigDummy = new THREE.Object3D();
+  let sprigIdx = 0;
+
+  for (let i = 0; i < count; i++) {
+    const clusterAngle = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.55;
+    const radius = 1.4 + Math.sqrt(rng()) * 8.2;
+    const bx = centerX + Math.cos(clusterAngle) * radius;
+    const bz = centerZ + Math.sin(clusterAngle) * radius;
+    const by = getHeight(bx, bz) - 0.08;
+    const scaleH = 0.78 + rng() * 0.52;
+    const rotY = rng() * Math.PI * 2;
+    const lean = (rng() - 0.5) * 0.08;
+
+    dummy.position.set(bx, by, bz);
+    dummy.rotation.set(lean, rotY, (rng() - 0.5) * 0.07);
+    dummy.scale.set(0.85 + rng() * 0.35, scaleH, 0.85 + rng() * 0.35);
+    dummy.updateMatrix();
+    culmMesh.setMatrixAt(i, dummy.matrix);
+
+    // Attach upper feathery leaf-sprig twigs along the arching bamboo stem
+    for (let s = 0; s < sprigsPerCulm; s++) {
+      const hFrac = 0.48 + (s / (sprigsPerCulm - 1)) * 0.48;
+      const localY = hFrac * 7.2;
+      const localArchX = Math.pow(hFrac, 2.0) * 0.68;
+      const twigYaw = rotY + (s % 2 === 0 ? 1 : -1) * (0.45 + rng() * 0.7);
+      const worldArchX = bx + Math.cos(-rotY) * localArchX;
+      const worldArchZ = bz + Math.sin(-rotY) * localArchX;
+
+      sprigDummy.position.set(worldArchX, by + localY * scaleH, worldArchZ);
+      sprigDummy.rotation.set(0.55 + rng() * 0.45, twigYaw, (rng() - 0.5) * 0.35);
+      const spScale = 0.82 + (1 - hFrac * 0.35) * 0.55;
+      sprigDummy.scale.set(spScale, spScale, spScale);
+      sprigDummy.updateMatrix();
+      sprigMesh.setMatrixAt(sprigIdx++, sprigDummy.matrix);
+    }
+  }
+
+  culmMesh.instanceMatrix.needsUpdate = true;
+  sprigMesh.instanceMatrix.needsUpdate = true;
+  group.add(culmMesh, sprigMesh);
+
+  return {
+    group,
+    update: (time: number) => {
+      bambooUniforms.uTime.value = time;
+    },
+    dispose: () => {
+      culmGeo.dispose();
+      culmTex.dispose();
+      culmMat.dispose();
+      sprigA.dispose();
+      sprigTex.dispose();
+      sprigMat.dispose();
+    },
+  };
+}

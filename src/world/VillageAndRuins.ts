@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WorldLightAnchor } from '../data/types';
+import { createBambooGrove, getRockVariant } from './OrganicNature';
 import { getWorldTextures } from './ProceduralTextures';
 import {
   CITY_POS,
@@ -39,35 +40,52 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   const textures = getWorldTextures();
 
   const stoneMat = new THREE.MeshStandardMaterial({
-    color: 0x627187,
+    color: 0xd0dcf0,
     map: textures.stoneBrick,
-    roughness: 0.80,
+    roughness: 0.76,
+    emissive: 0x4b5c78,
+    emissiveIntensity: 0.42,
   });
   const darkStoneMat = new THREE.MeshStandardMaterial({
-    color: 0x455163,
+    color: 0xa6b6cf,
     map: textures.stoneBrick,
-    roughness: 0.86,
+    roughness: 0.82,
+    emissive: 0x3b4961,
+    emissiveIntensity: 0.38,
   });
   const roofMat = new THREE.MeshStandardMaterial({
-    color: 0x546787,
+    color: 0xc8daf7,
     map: textures.shingleRoof,
-    roughness: 0.64,
+    roughness: 0.56,
     metalness: 0.24,
+    emissive: 0x4d648c,
+    emissiveIntensity: 0.52,
   });
   const thatchMat = new THREE.MeshStandardMaterial({
-    color: 0x7a6548,
+    color: 0xe8cfa8,
     map: textures.shingleRoof,
-    roughness: 0.88,
+    roughness: 0.82,
+    emissive: 0x695134,
+    emissiveIntensity: 0.46,
   });
-  const redWoodMat = new THREE.MeshStandardMaterial({ color: 0xb03630, roughness: 0.55 });
+  const redWoodMat = new THREE.MeshStandardMaterial({
+    color: 0xe6554c,
+    roughness: 0.50,
+    emissive: 0x6e201b,
+    emissiveIntensity: 0.46,
+  });
   const darkWoodMat = new THREE.MeshStandardMaterial({
-    color: 0x5c483b,
+    color: 0xd9b89c,
     map: textures.timberWood,
-    roughness: 0.80,
+    roughness: 0.76,
+    emissive: 0x523b28,
+    emissiveIntensity: 0.40,
   });
   const wallPlasterMat = new THREE.MeshStandardMaterial({
-    color: 0xc2b9a7,
-    roughness: 0.82,
+    color: 0xebe3d3,
+    roughness: 0.78,
+    emissive: 0x5c5345,
+    emissiveIntensity: 0.38,
   });
   const shojiMat = new THREE.MeshStandardMaterial({
     color: 0xffe29c,
@@ -126,11 +144,15 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
     ridge.position.y = 4.18;
     c.add(ridge);
 
+    const porchLantern = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), shojiMat);
+    porchLantern.position.set(1.25, 2.05, 1.95);
+    c.add(porchLantern);
+
     group.add(c);
     obstacles.push({ x: cx, z: cz, radius: 2.35 * sc });
 
     if (addLight) {
-      lightAnchors.push({ x: cx, y: cy + 2.0, z: cz, color: 0xffb354, intensity: 11, distance: 16, phase: cx * 0.3 });
+      lightAnchors.push({ x: cx, y: cy + 2.4, z: cz + 1.8, color: 0xffb354, intensity: 14, distance: 20, phase: cx * 0.3 });
     }
   };
 
@@ -261,113 +283,74 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   }
   group.add(vBridge);
 
-  // 5. 5 Sequential Vermilion Torii Gates
-  for (let i = 0; i < 5; i++) {
-    const gx = -33 - i * 2.8;
-    const gz = 23 + i * 2.4;
-    const gy = getTerrainHeight(gx, gz);
-    const gate = new THREE.Group();
-    gate.position.set(gx, gy, gz);
-    gate.rotation.y = 0.86;
+  // 5. Traditional Crimson Torii Entrance Gate spanning the open Village Road
+  const toriiX = -32.0;
+  const toriiZ = 22.8;
+  const toriiY = getTerrainHeight(toriiX, toriiZ);
+  const toriiYaw = 0.42;
+  const gate = new THREE.Group();
+  gate.position.set(toriiX, toriiY, toriiZ);
+  gate.rotation.y = toriiYaw;
 
-    for (const side of [-1.8, 1.8]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 4.6, 7), redWoodMat);
-      col.position.set(side, 2.3, 0);
-      gate.add(col);
-      obstacles.push({
-        x: gx + Math.cos(0.86) * side,
-        z: gz - Math.sin(0.86) * side,
-        radius: 0.45,
-      });
-    }
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.34, 0.44), roofMat);
-    topBar.position.y = 4.65;
-    gate.add(topBar);
-    const subBar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.24, 0.28), redWoodMat);
-    subBar.position.y = 3.90;
-    gate.add(subBar);
-    group.add(gate);
+  for (const side of [-2.05, 2.05]) {
+    const stoneBase = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.72, 8), darkStoneMat);
+    stoneBase.position.set(side, 0.36, 0);
+    gate.add(stoneBase);
 
-    if (i % 2 === 0) {
-      const l = createStoneLantern(stoneMat, shojiMat);
-      l.position.set(gx + 2.5, gy, gz - 1.5);
-      group.add(l);
-    }
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.27, 4.9, 10), redWoodMat);
+    col.position.set(side * 0.96, 2.75, 0);
+    col.rotation.z = side > 0 ? 0.045 : -0.045;
+    gate.add(col);
+
+    obstacles.push({
+      x: toriiX + Math.cos(toriiYaw) * side,
+      z: toriiZ - Math.sin(toriiYaw) * side,
+      radius: 0.55,
+    });
   }
 
-  // 6. Bamboo Grove (65 wind-swaying jade stalks)
-  const bambooMat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 } },
-    vertexShader: /* glsl */ `
-      uniform float uTime;
-      varying float vY;
-      void main() {
-        vec4 wb = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        vY = clamp(position.y / 7.2, 0.0, 1.0);
-        vec3 lp = position;
-        float sway = sin(uTime * 1.45 + wb.x * 0.25 + wb.z * 0.2) * 0.42;
-        lp.x += sway * vY * vY;
-        lp.z += cos(uTime * 1.1 + wb.z * 0.22) * 0.22 * vY * vY;
-        gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(lp, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      precision highp float;
-      varying float vY;
-      void main() {
-        vec3 col = mix(vec3(0.16, 0.34, 0.22), vec3(0.32, 0.62, 0.38), vY);
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  const bambooLeafMat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 } },
-    vertexShader: /* glsl */ `
-      uniform float uTime;
-      void main() {
-        vec4 wb = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        vec3 lp = position;
-        float sway = sin(uTime * 1.45 + wb.x * 0.25 + wb.z * 0.2) * 0.42;
-        float flutter = sin(uTime * 3.4 + wb.x + lp.x * 2.0) * 0.08;
-        lp.x += sway + flutter;
-        lp.z += cos(uTime * 1.1 + wb.z * 0.22) * 0.22;
-        gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(lp, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      precision highp float;
-      void main() {
-        gl_FragColor = vec4(0.36, 0.68, 0.42, 1.0);
-      }
-    `,
-  });
-  const stalkGeo = new THREE.CylinderGeometry(0.11, 0.14, 7.2, 6);
-  stalkGeo.translate(0, 3.6, 0);
-  const leafGeo = new THREE.ConeGeometry(0.75, 1.8, 5);
-  const bambooMesh = new THREE.InstancedMesh(stalkGeo, bambooMat, 65);
-  const bambooLeaves = new THREE.InstancedMesh(leafGeo, bambooLeafMat, 65);
-  const dummy = new THREE.Object3D();
+  const nukiBeam = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.28, 0.32), redWoodMat);
+  nukiBeam.position.y = 4.15;
+  gate.add(nukiBeam);
 
-  for (let i = 0; i < 65; i++) {
-    const bx = vx - 20 + (i % 13) * 1.8 + Math.sin(i * 3.1) * 0.6;
-    const bz = vz - 12 + Math.floor(i / 13) * 2.1 + Math.cos(i * 2.3) * 0.6;
-    const by = getTerrainHeight(bx, bz);
-    const hScale = 0.78 + (i % 5) * 0.15;
-    dummy.position.set(bx, by, bz);
-    dummy.rotation.set(Math.sin(i) * 0.04, i * 0.7, Math.cos(i) * 0.04);
-    dummy.scale.set(1, hScale, 1);
-    dummy.updateMatrix();
-    bambooMesh.setMatrixAt(i, dummy.matrix);
+  const gakuzukaStrut = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.92, 0.28), darkWoodMat);
+  gakuzukaStrut.position.y = 4.62;
+  gate.add(gakuzukaStrut);
 
-    dummy.position.set(bx, by + 6.9 * hScale, bz);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    bambooLeaves.setMatrixAt(i, dummy.matrix);
+  const plaque = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.82, 0.34),
+    new THREE.MeshStandardMaterial({ color: 0xf4c45a, emissive: 0x7a5012, emissiveIntensity: 0.65 })
+  );
+  plaque.position.y = 4.60;
+  gate.add(plaque);
+
+  const kasagiCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-3.15, 5.42, 0),
+    new THREE.Vector3(-1.85, 5.14, 0),
+    new THREE.Vector3(0, 5.06, 0),
+    new THREE.Vector3(1.85, 5.14, 0),
+    new THREE.Vector3(3.15, 5.42, 0),
+  ]);
+  const kasagiCap = new THREE.Mesh(new THREE.TubeGeometry(kasagiCurve, 18, 0.24, 6, false), roofMat);
+  kasagiCap.scale.set(1, 0.85, 1.35);
+  gate.add(kasagiCap);
+
+  const shimakiSub = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.26, 0.42), redWoodMat);
+  shimakiSub.position.y = 4.92;
+  gate.add(shimakiSub);
+
+  for (const lSide of [-3.3, 3.3]) {
+    const l = createStoneLantern(stoneMat, shojiMat);
+    l.position.set(lSide, 0, 1.2);
+    gate.add(l);
   }
-  bambooMesh.instanceMatrix.needsUpdate = true;
-  bambooLeaves.instanceMatrix.needsUpdate = true;
-  group.add(bambooMesh);
-  group.add(bambooLeaves);
+  group.add(gate);
+  lightAnchors.push({ x: toriiX, y: toriiY + 3.6, z: toriiZ + 1.0, color: 0xffb154, intensity: 16, distance: 24 });
+  lightAnchors.push({ x: vx - 1, y: vy + 3.4, z: vz + 3, color: 0xffb354, intensity: 17, distance: 26 });
+
+  // 6. Realistic Arching Bamboo Grove (segmented culms + feathery narrow bamboo-leaf sprigs)
+  const bambooGrove = createBambooGrove(vx - 15.5, vz - 9.0, getTerrainHeight, 44);
+  group.add(bambooGrove.group);
 
   // Stone village well
   const well = new THREE.Group();
@@ -406,69 +389,108 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   }
   group.add(stoneBridge);
 
-  // 1. Shattered Grand Keep Facade with Pointed Gothic Window Frames & Broken Roof Beams
+  // 1. Shattered Grand Keep Facade with Real Hollow Gothic Pointed Window Arches & Masonry Rubble
   const keepY = getTerrainHeight(rx, rz - 15);
   const keep = new THREE.Group();
   keep.position.set(rx + 2, keepY, rz - 15);
 
-  // Stepped jagged stone wall facade (varying heights showing collapse!)
-  const colHeights = [5.2, 6.8, 7.6, 5.8, 3.4, 6.2, 4.5];
+  // Flagstone nave floor slab beneath arches
+  const naveFloor = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.35, 9.0), darkStoneMat);
+  naveFloor.position.set(0, 0.12, 0.8);
+  keep.add(naveFloor);
+
+  const colHeights = [5.4, 7.2, 8.2, 6.4, 3.8, 6.8, 4.9];
   for (let w = 0; w < colHeights.length; w++) {
-    const px = (w - 3) * 2.5;
+    const px = (w - 3) * 2.6;
     const h = colHeights[w];
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.2, h, 1.4), stoneMat);
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.15, h, 1.35), stoneMat);
     pier.position.set(px, h / 2, 0);
     keep.add(pier);
-    const butt = new THREE.Mesh(new THREE.BoxGeometry(0.85, h * 0.72, 2.2), darkStoneMat);
-    butt.position.set(px, h * 0.36, 0.35);
+
+    // Stepped Gothic flying-buttress slope
+    const butt = new THREE.Mesh(new THREE.BoxGeometry(0.82, h * 0.68, 2.3), darkStoneMat);
+    butt.position.set(px, h * 0.34, 0.55);
     keep.add(butt);
+    const buttCap = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.45, 1.4), stoneMat);
+    buttCap.position.set(px, h * 0.68, 0.72);
+    buttCap.rotation.x = 0.42;
+    keep.add(buttCap);
+
     if (w < colHeights.length - 1) {
-      // Gothic lower wall & broken window lintel bar
-      const sill = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.4, 1.1), darkStoneMat);
-      sill.position.set(px + 1.25, 0.7, 0);
+      // Eroded low Gothic window sill (keeps central upper window completely open & recognizable!)
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 0.95), darkStoneMat);
+      sill.position.set(px + 1.3, 0.58, 0);
       keep.add(sill);
-      if (w < 4) {
-        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.4, 0.25), darkStoneMat);
-        mullion.position.set(px + 1.25, 3.1, 0);
+      if (w < 5 && w !== 3) {
+        // Pointed Gothic stone arch formed by 2 converging diagonal voussoir beams + delicate tracery mullion
+        const leftArch = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.55, 1.05), stoneMat);
+        leftArch.position.set(px + 0.72, 4.65, 0);
+        leftArch.rotation.z = 0.54;
+        keep.add(leftArch);
+
+        const rightArch = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.55, 1.05), stoneMat);
+        rightArch.position.set(px + 1.88, 4.65, 0);
+        rightArch.rotation.z = -0.54;
+        keep.add(rightArch);
+
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.25, 0.24), stoneMat);
+        mullion.position.set(px + 1.3, 2.75, 0);
         keep.add(mullion);
-        const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.65, 1.15), stoneMat);
-        lintel.position.set(px + 1.25, 4.9, 0);
-        lintel.rotation.z = w === 2 ? -0.09 : 0.04;
-        keep.add(lintel);
       }
     }
   }
-  // Exposed crooked timber ceiling rafters & fallen stone rubble blocks
+  // Exposed weathered timber rafters jutting over the ruined nave + craggy rubble blocks
   for (let b = 0; b < 4; b++) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 4.8), darkWoodMat);
-    beam.position.set(-4.5 + b * 2.6, 6.2 - b * 0.25, -1.6);
-    beam.rotation.set(0.18, 0.08 * b, (b - 1.5) * 0.08);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 5.2), darkWoodMat);
+    beam.position.set(-4.6 + b * 2.7, 6.4 - b * 0.22, -1.8);
+    beam.rotation.set(0.16, 0.07 * b, (b - 1.5) * 0.08);
     keep.add(beam);
   }
-  for (let r = 0; r < 8; r++) {
-    const rubble = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.75, 0.9), r % 2 === 0 ? stoneMat : darkStoneMat);
-    rubble.position.set(-6 + r * 2.1, 0.32, 2.2 + Math.sin(r * 2.1) * 1.4);
-    rubble.rotation.set(r * 0.2, r * 0.8, 0.25);
+  for (let r = 0; r < 10; r++) {
+    const rubble = new THREE.Mesh(getRockVariant(r + 2, true), r % 2 === 0 ? stoneMat : darkStoneMat);
+    rubble.position.set(-6.5 + r * 1.9, 0.35, 2.4 + Math.sin(r * 2.1) * 1.5);
+    const rScale = 0.62 + (r % 3) * 0.22;
+    rubble.scale.set(rScale * 1.15, rScale * 0.7, rScale);
+    rubble.rotation.set(r * 0.2, r * 0.85, 0.2);
     keep.add(rubble);
   }
+  // Lit Keep Nave Altar Brazier illuminating masonry arches cleanly
+  const keepFlame = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), flameMat);
+  keepFlame.position.set(0, 1.25, 2.6);
+  keep.add(keepFlame);
+  flames.push({ mesh: keepFlame, phase: 1.7 });
+  lightAnchors.push({ x: rx + 2, y: keepY + 3.2, z: rz - 12.2, color: 0xff9342, intensity: 19, distance: 28, phase: 1.7 });
   group.add(keep);
   obstacles.push({ x: rx + 2, z: rz - 15, radius: 5.5 });
 
-  // 2. Broken Aqueduct / Viaduct Stone Arches (west flank of ruins)
+  // 2. Broken Aqueduct / Viaduct Stone Arches with Real Arched Spans (west flank of ruins)
   const viaY = getTerrainHeight(rx - 14, rz - 10);
   const viaduct = new THREE.Group();
   viaduct.position.set(rx - 14, viaY, rz - 10);
   viaduct.rotation.y = 0.35;
   for (let a = 0; a < 4; a++) {
     const pz = -5.4 + a * 3.6;
-    const h = a === 3 ? 2.4 : 4.8;
+    const h = a === 3 ? 2.5 : 4.8;
     const col = new THREE.Mesh(new THREE.BoxGeometry(1.15, h, 1.15), stoneMat);
     col.position.set(0, h / 2, pz);
     viaduct.add(col);
     if (a < 2) {
-      const span = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.95, 3.6), darkStoneMat);
-      span.position.set(0, 4.9, pz + 1.8);
-      viaduct.add(span);
+      const archCrown = new THREE.Mesh(
+        new THREE.TorusGeometry(1.65, 0.44, 6, 12, Math.PI),
+        darkStoneMat
+      );
+      archCrown.rotation.y = Math.PI / 2;
+      archCrown.position.set(0, 4.35, pz + 1.8);
+      viaduct.add(archCrown);
+
+      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 3.6), stoneMat);
+      bridgeDeck.position.set(0, 6.05, pz + 1.8);
+      viaduct.add(bridgeDeck);
+    } else if (a === 2) {
+      const brokenStub = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.65, 1.4), darkStoneMat);
+      brokenStub.position.set(0, 4.75, pz + 0.65);
+      brokenStub.rotation.x = 0.25;
+      viaduct.add(brokenStub);
     }
   }
   group.add(viaduct);
@@ -503,17 +525,35 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
     }
   }
 
-  // 4. Half-Collapsed Gothic Watchtower with Irregular Crown, Embrasures & Scaffolding
+  // 4. Hollow Half-Collapsed Gothic Watchtower with Exposed Interior Spiral Stairs & Rubble
   const wtX = rx + 17;
   const wtZ = rz - 5;
   const wtY = getTerrainHeight(wtX, wtZ);
   const tower = new THREE.Group();
   tower.position.set(wtX, wtY, wtZ);
-  const wtBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.8, 8.2, 10), stoneMat);
-  wtBase.position.y = 4.1;
-  tower.add(wtBase);
 
-  // Diagonal stone buttresses around tower base
+  const hollowWallMat = stoneMat.clone();
+  hollowWallMat.side = THREE.DoubleSide;
+  const wtShell = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.2, 3.65, 7.8, 12, 1, true, 0.35, Math.PI * 1.48),
+    hollowWallMat
+  );
+  wtShell.position.y = 3.9;
+  tower.add(wtShell);
+
+  // Exposed interior winding stone spiral stairs inside the breached tower shell
+  for (let s = 0; s < 10; s++) {
+    const sa = s * 0.55;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.36, 0.95), darkStoneMat);
+    step.position.set(Math.cos(sa) * 1.65, 0.65 + s * 0.68, Math.sin(sa) * 1.65);
+    step.rotation.y = -sa;
+    tower.add(step);
+  }
+  const corePillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, 7.6, 8), darkStoneMat);
+  corePillar.position.y = 3.8;
+  tower.add(corePillar);
+
+  // Diagonal stone buttresses + craggy fallen masonry rubble around tower base
   for (let b = 0; b < 4; b++) {
     const ba = (b / 4) * Math.PI * 2 + 0.4;
     const butt = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.8, 1.4), darkStoneMat);
@@ -521,26 +561,32 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
     butt.rotation.y = ba;
     tower.add(butt);
   }
-  // Irregular shattered crenellations (east wall intact, west wall collapsed lower)
-  for (let b = 0; b < 7; b++) {
-    const ba = (b / 8) * Math.PI * 2;
-    const mh = b < 4 ? 1.5 + (b % 2) * 0.6 : 0.7;
+  for (let rb = 0; rb < 6; rb++) {
+    const rba = -0.35 + rb * 0.25;
+    const rub = new THREE.Mesh(getRockVariant(rb + 1, true), rb % 2 === 0 ? stoneMat : darkStoneMat);
+    rub.position.set(Math.sin(rba) * 3.4, 0.45, Math.cos(rba) * 3.4);
+    rub.scale.set(0.95, 0.65, 0.85);
+    tower.add(rub);
+  }
+  // Irregular shattered crenellations along the standing wall arc
+  for (let b = 0; b < 6; b++) {
+    const ba = 0.55 + (b / 6) * Math.PI * 1.28;
+    const mh = 0.8 + (b % 3) * 0.48;
     const merlon = new THREE.Mesh(new THREE.BoxGeometry(1.15, mh, 0.85), darkStoneMat);
-    merlon.position.set(Math.cos(ba) * 2.95, 8.2 + mh / 2, Math.sin(ba) * 2.95);
-    merlon.rotation.y = -ba;
+    merlon.position.set(Math.sin(ba) * 3.05, 7.8 + mh / 2, Math.cos(ba) * 3.05);
+    merlon.rotation.y = ba;
     tower.add(merlon);
   }
-  // Crooked wooden repair scaffolding jutting out
   const scaff = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.2, 1.4), darkWoodMat);
   scaff.position.set(-2.9, 6.2, 0.5);
   scaff.rotation.z = -0.08;
   tower.add(scaff);
 
   const wtBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), flameMat);
-  wtBeacon.position.y = 9.0;
+  wtBeacon.position.y = 8.4;
   tower.add(wtBeacon);
   flames.push({ mesh: wtBeacon, phase: 2.2 });
-  lightAnchors.push({ x: wtX, y: wtY + 9.6, z: wtZ, color: 0xff8a32, intensity: 16, distance: 26, phase: 2.2 });
+  lightAnchors.push({ x: wtX, y: wtY + 8.8, z: wtZ, color: 0xff8a32, intensity: 21, distance: 30, phase: 2.2 });
   group.add(tower);
   obstacles.push({ x: wtX, z: wtZ, radius: 4.1 });
 
@@ -725,6 +771,28 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   pavRoofUpper.position.y = 5.05;
   sakuraPavilion.add(pavRoofUpper);
 
+  const pavTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xf7cf72,
+    emissive: 0xa86f24,
+    emissiveIntensity: 0.78,
+    roughness: 0.34,
+  });
+  const lowerTrim = new THREE.Mesh(new THREE.TorusGeometry(4.55, 0.08, 6, 8), pavTrimMat);
+  lowerTrim.rotation.x = Math.PI / 2;
+  lowerTrim.rotation.z = Math.PI / 8;
+  lowerTrim.position.y = 3.35;
+  sakuraPavilion.add(lowerTrim);
+
+  const upperTrim = new THREE.Mesh(new THREE.TorusGeometry(2.58, 0.06, 6, 8), pavTrimMat);
+  upperTrim.rotation.x = Math.PI / 2;
+  upperTrim.rotation.z = Math.PI / 8;
+  upperTrim.position.y = 4.55;
+  sakuraPavilion.add(upperTrim);
+
+  const pavFinial = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.75, 6), pavTrimMat);
+  pavFinial.position.y = 5.82;
+  sakuraPavilion.add(pavFinial);
+
   const sakuraLamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), shojiMat);
   sakuraLamp.position.y = 3.0;
   sakuraPavilion.add(sakuraLamp);
@@ -733,9 +801,14 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   zenLantern.position.set(5.2, 0, -2.5);
   sakuraPavilion.add(zenLantern);
 
+  const zenLanternWest = createStoneLantern(stoneMat, shojiMat);
+  zenLanternWest.position.set(-4.8, 0, 2.6);
+  sakuraPavilion.add(zenLanternWest);
+
   group.add(sakuraPavilion);
   obstacles.push({ x: skX, z: skZ, radius: 3.1 });
-  lightAnchors.push({ x: skX, y: skY + 3.2, z: skZ, color: 0xffc4e0, intensity: 13, distance: 22 });
+  lightAnchors.push({ x: skX, y: skY + 6.2, z: skZ, color: 0xffd4eb, intensity: 22, distance: 28 });
+  lightAnchors.push({ x: skX, y: skY + 2.8, z: skZ, color: 0xffc078, intensity: 14, distance: 18 });
 
   // =========================================================================
   // REGION 9 (SOUTH): IRONVALE WALLED CITY, GRAND GATEHOUSE, FOUNTAIN & TAVERN
@@ -750,7 +823,13 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   // 1. Cobblestone Town Plaza Surface
   const plaza = new THREE.Mesh(
     new THREE.BoxGeometry(27.0, 0.24, 26.0),
-    new THREE.MeshStandardMaterial({ color: 0x5c6778, map: textures.cobblestone, roughness: 0.82 })
+    new THREE.MeshStandardMaterial({
+      color: 0xcbd8ed,
+      map: textures.cobblestone,
+      roughness: 0.78,
+      emissive: 0x3e4d66,
+      emissiveIntensity: 0.34,
+    })
   );
   plaza.position.y = 0.08;
   cityGroup.add(plaza);
@@ -775,11 +854,12 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   cityGroup.add(gateLintel);
   const gatePortcullis = new THREE.Mesh(
     new THREE.BoxGeometry(5.2, 0.85, 0.25),
-    new THREE.MeshStandardMaterial({ color: 0x262d38, metalness: 0.8, roughness: 0.3 })
+    new THREE.MeshStandardMaterial({ color: 0x3b4657, metalness: 0.75, roughness: 0.3 })
   );
   gatePortcullis.position.set(0, 4.1, -12.5);
   cityGroup.add(gatePortcullis);
-  lightAnchors.push({ x: cx, y: cy + 3.8, z: cz - 11.2, color: 0xffaa4c, intensity: 14, distance: 22 });
+  lightAnchors.push({ x: cx, y: cy + 4.2, z: cz - 11.0, color: 0xffb156, intensity: 21, distance: 30 });
+  lightAnchors.push({ x: cx, y: cy + 3.6, z: cz, color: 0xaad4ff, intensity: 18, distance: 28 });
 
   // 3. Stone Perimeter Curtain Walls & Corner Turrets (leaving South & North arches clear)
   const wallSpecs: [number, number, number, number][] = [
@@ -892,8 +972,7 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   group.add(cityGroup);
 
   const updateFlora = (time: number) => {
-    bambooMat.uniforms.uTime.value = time;
-    bambooLeafMat.uniforms.uTime.value = time;
+    bambooGrove.update(time);
     waterwheel.rotation.x = -time * 1.15;
   };
 

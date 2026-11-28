@@ -338,20 +338,22 @@ export class WaterfallSystem {
       let pz = 0;
       let yaw = 0;
       if (i >= 120) {
-        // West or East connected river channels draining Mirror Lake south!
+        // West or East connected river channels draining Mirror Lake south along exact spline tangents
         const isWest = i % 2 === 0;
         pz = THREE.MathUtils.lerp(12.0, 78.0, t);
         if (isWest) {
-          px = -26.0 + Math.sin(Math.max(0, pz - 14.0) * 0.14) * 3.6 + fp.laneOffset * 0.35;
-          yaw = Math.cos(Math.max(0, pz - 14.0) * 0.14) * 0.45;
+          const wZ = Math.max(0, pz - 14.0);
+          px = -26.0 + Math.sin(wZ * 0.14) * 3.6 + fp.laneOffset * 0.24;
+          const dxDz = pz > 14.0 ? Math.cos(wZ * 0.14) * 3.6 * 0.14 : 0;
+          yaw = Math.atan2(dxDz, 1.0);
         } else {
-          px =
-            6.0 +
-            Math.max(0, pz - 10.0) * 0.46 +
-            Math.sin(Math.max(0, pz - 10.0) * 0.14) * 3.0 +
-            Math.min(1, Math.max(0, (pz - 14.0) / 12.0)) * 6.0 +
-            fp.laneOffset * 0.35;
-          yaw = 0.44;
+          const eZ = Math.max(0, pz - 10.0);
+          const smT = Math.min(1, Math.max(0, (pz - 14.0) / 12.0));
+          const smoothBend = smT * smT * (3 - 2 * smT) * 6.0;
+          px = 6.0 + eZ * 0.46 + Math.sin(eZ * 0.14) * 3.0 + smoothBend + fp.laneOffset * 0.24;
+          const dSmoothDz = pz > 14.0 && pz < 26.0 ? 6.0 * smT * (1 - smT) * (6.0 / 12.0) : 0;
+          const dxDz = pz > 10.0 ? 0.46 + Math.cos(eZ * 0.14) * 3.0 * 0.14 + dSmoothDz : 0.42;
+          yaw = Math.atan2(dxDz, 1.0);
         }
       } else {
         const startX = fp.branch === 1 ? -16.8 : -31.5;
