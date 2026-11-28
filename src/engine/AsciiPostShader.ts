@@ -60,6 +60,7 @@ export class AsciiPostProcessor {
         uTime: { value: 0 },
         uColorMode: { value: 0 },
         uBloomStrength: { value: 0.24 },
+        uBrightness: { value: 1.18 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -79,6 +80,7 @@ export class AsciiPostProcessor {
         uniform float uTime;
         uniform int uColorMode;
         uniform float uBloomStrength;
+        uniform float uBrightness;
 
         varying vec2 vUv;
 
@@ -112,61 +114,54 @@ export class AsciiPostProcessor {
 
           vec3 avgCol = (cCenter * 2.5 + cL + cR + cT + cB) / 6.5;
           vec3 peakCol = max(cCenter, max(max(cL, cR), max(cT, cB)));
-          vec3 cellCol = mix(avgCol, peakCol, 0.22);
+          vec3 cellCol = mix(avgCol, peakCol, 0.24);
+          vec3 gradedCol = cellCol * uBrightness;
 
-          float rawLum = luma(cellCol);
+          float rawLum = luma(gradedCol);
 
-          // Chiaroscuro curve: velvety obsidian shadows, densely packed midtones, crisp highlights without glare
-          float lum = pow(clamp(rawLum * 1.12, 0.0, 1.0), 0.96);
+          // Chiaroscuro curve: velvety obsidian shadows, clear dark monsters/ruins, zero wash-out
+          float lum = pow(clamp(rawLum * 1.16, 0.0, 1.0), 0.88);
 
           // Fine Sobel contour gradient across immediate neighboring cells
-          float lL = luma(sampleSceneClamped(cellCenterUv + vec2(-stepUv.x, 0.0)));
-          float lR = luma(sampleSceneClamped(cellCenterUv + vec2(stepUv.x, 0.0)));
-          float lT = luma(sampleSceneClamped(cellCenterUv + vec2(0.0, stepUv.y)));
-          float lB = luma(sampleSceneClamped(cellCenterUv + vec2(0.0, -stepUv.y)));
+          float lL = luma(sampleSceneClamped(cellCenterUv + vec2(-stepUv.x, 0.0)) * uBrightness);
+          float lR = luma(sampleSceneClamped(cellCenterUv + vec2(stepUv.x, 0.0)) * uBrightness);
+          float lT = luma(sampleSceneClamped(cellCenterUv + vec2(0.0, stepUv.y)) * uBrightness);
+          float lB = luma(sampleSceneClamped(cellCenterUv + vec2(0.0, -stepUv.y)) * uBrightness);
           float gx = lR - lL;
           float gy = lT - lB;
           float edgeMag = length(vec2(gx, gy));
 
-          // Selective bloom only for genuinely bright sources (waterfall foam, lanterns, windows, spells)
+          // Fast 8-tap dual-ring bloom only for genuinely bright sources
           vec3 bloomAcc = vec3(0.0);
           vec2 bStep = stepUv * 3.0;
-          vec3 b1 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, 0.0));
-          vec3 b2 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, 0.0));
-          vec3 b3 = sampleSceneClamped(cellCenterUv + vec2(0.0, bStep.y));
-          vec3 b4 = sampleSceneClamped(cellCenterUv + vec2(0.0, -bStep.y));
-          vec3 b5 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, bStep.y) * 1.45);
-          vec3 b6 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, bStep.y) * 1.45);
-          vec3 b7 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, -bStep.y) * 1.45);
-          vec3 b8 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, -bStep.y) * 1.45);
-          vec3 b9 = sampleSceneClamped(cellCenterUv + vec2(bStep.x * 2.2, 0.0));
-          vec3 b10 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x * 2.2, 0.0));
-          vec3 b11 = sampleSceneClamped(cellCenterUv + vec2(0.0, bStep.y * 2.2));
-          vec3 b12 = sampleSceneClamped(cellCenterUv + vec2(0.0, -bStep.y * 2.2));
+          vec3 b1 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, 0.0)) * uBrightness;
+          vec3 b2 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, 0.0)) * uBrightness;
+          vec3 b3 = sampleSceneClamped(cellCenterUv + vec2(0.0, bStep.y)) * uBrightness;
+          vec3 b4 = sampleSceneClamped(cellCenterUv + vec2(0.0, -bStep.y)) * uBrightness;
+          vec3 b5 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, bStep.y) * 1.55) * uBrightness;
+          vec3 b6 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, bStep.y) * 1.55) * uBrightness;
+          vec3 b7 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, -bStep.y) * 1.55) * uBrightness;
+          vec3 b8 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, -bStep.y) * 1.55) * uBrightness;
 
-          bloomAcc += max(b1 - 0.68, 0.0);
-          bloomAcc += max(b2 - 0.68, 0.0);
-          bloomAcc += max(b3 - 0.68, 0.0);
-          bloomAcc += max(b4 - 0.68, 0.0);
+          bloomAcc += max(b1 - 0.66, 0.0);
+          bloomAcc += max(b2 - 0.66, 0.0);
+          bloomAcc += max(b3 - 0.66, 0.0);
+          bloomAcc += max(b4 - 0.66, 0.0);
           bloomAcc += max(b5 - 0.72, 0.0) * 0.72;
           bloomAcc += max(b6 - 0.72, 0.0) * 0.72;
           bloomAcc += max(b7 - 0.72, 0.0) * 0.72;
           bloomAcc += max(b8 - 0.72, 0.0) * 0.72;
-          bloomAcc += max(b9 - 0.78, 0.0) * 0.45;
-          bloomAcc += max(b10 - 0.78, 0.0) * 0.45;
-          bloomAcc += max(b11 - 0.78, 0.0) * 0.45;
-          bloomAcc += max(b12 - 0.78, 0.0) * 0.45;
-          bloomAcc = (bloomAcc / 8.5) * uBloomStrength;
+          bloomAcc = (bloomAcc / 6.0) * uBloomStrength;
 
           // Tightly packed glyph selection across 40-step ramp + 8 directional/foam glyphs
           float glyphIdx = 0.0;
           float n = hash21(cellIdx);
 
-          if (rawLum < 0.022) {
+          if (rawLum < 0.018) {
             glyphIdx = 0.0;
-          } else if (rawLum > 0.84 && abs(cellCol.r - cellCol.b) < 0.22 && n > 0.42) {
+          } else if (rawLum > 0.84 && abs(gradedCol.r - gradedCol.b) < 0.22 && n > 0.42) {
             glyphIdx = (n > 0.70) ? 46.0 : 47.0; // '*' or 'O'
-          } else if (edgeMag > 0.14 && rawLum > 0.06) {
+          } else if (edgeMag > 0.14 && rawLum > 0.05) {
             float angle = atan(gy, gx);
             float absA = abs(angle);
             if (absA < 0.38 || absA > 2.76) {
@@ -192,14 +187,14 @@ export class AsciiPostProcessor {
           float glyphMask = smoothstep(0.18, 0.68, texture2D(tAtlas, vec2(atlasU, atlasV)).r);
 
           // High-clarity color grading + crisp rim highlights without whitewash
-          vec3 inkCol = cellCol;
+          vec3 inkCol = gradedCol;
           float maxC = max(inkCol.r, max(inkCol.g, inkCol.b));
           if (maxC > 0.001) {
             float avg = (inkCol.r + inkCol.g + inkCol.b) / 3.0;
             inkCol = mix(vec3(avg), inkCol, 1.24);
-            float edgeBoost = 1.0 + clamp(edgeMag * 0.65, 0.0, 0.30);
-            float lift = mix(1.32, 1.04, clamp(rawLum, 0.0, 1.0)) * edgeBoost;
-            inkCol = clamp(inkCol * lift, 0.0, 0.96);
+            float edgeBoost = 1.0 + clamp(edgeMag * 0.70, 0.0, 0.32);
+            float lift = mix(1.36, 1.04, clamp(rawLum, 0.0, 1.0)) * edgeBoost;
+            inkCol = clamp(inkCol * lift, 0.0, 0.98);
           }
 
           if (uColorMode == 1) {
@@ -208,13 +203,13 @@ export class AsciiPostProcessor {
             bloomAcc = vec3(luma(bloomAcc)) * vec3(0.36, 0.94, 0.60);
           } else if (uColorMode == 2) {
             float mono = clamp(lum * 1.15, 0.0, 1.0);
-            float warmBias = clamp((cellCol.r - cellCol.b) * 1.9, 0.0, 1.0);
+            float warmBias = clamp((gradedCol.r - gradedCol.b) * 1.9, 0.0, 1.0);
             vec3 cold = mix(vec3(0.22, 0.30, 0.40), vec3(0.96, 0.98, 1.0), mono);
             vec3 warm = vec3(1.0, 0.78, 0.38) * (0.5 + mono * 0.75);
             inkCol = mix(cold, warm, warmBias);
           }
 
-          vec3 obsidianBg = vec3(0.008, 0.011, 0.018) + cellCol * 0.025;
+          vec3 obsidianBg = vec3(0.008, 0.011, 0.018) + gradedCol * 0.025;
           vec3 finalCol = obsidianBg + bloomAcc * 0.24 + (inkCol + bloomAcc * 0.55) * glyphMask;
 
           vec2 vigUv = vUv * 2.0 - 1.0;
@@ -243,12 +238,14 @@ export class AsciiPostProcessor {
     density: AsciiDensity,
     colorMode: ColorMode,
     bloomStrength: number,
-    pixelRatio = 1
+    pixelRatio = 1,
+    brightness = 1.18
   ): void {
     const [cw, ch] = getCellSizeForDensity(density);
     this.material.uniforms.uCellSize.value.set(cw * pixelRatio, ch * pixelRatio);
     this.material.uniforms.uColorMode.value = getColorModeIndex(colorMode);
     this.material.uniforms.uBloomStrength.value = bloomStrength;
+    this.material.uniforms.uBrightness.value = brightness;
   }
 
   public render(renderer: THREE.WebGLRenderer, time: number): void {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WorldLightAnchor } from '../data/types';
 import { TreeSystem } from './OrganicNature';
 import { getWorldTextures } from './ProceduralTextures';
 import { ObstacleCircle, SHRINE_POS } from './WorldBuilder';
@@ -18,8 +19,10 @@ export function buildSanctuaryZone(
 ): {
   group: THREE.Group;
   shrineOrb: THREE.Mesh;
+  lightAnchors: WorldLightAnchor[];
 } {
   const group = new THREE.Group();
+  const lightAnchors: WorldLightAnchor[] = [];
   const textures = getWorldTextures();
   const baseY = 2.0;
   const cx = 36;
@@ -144,11 +147,17 @@ export function buildSanctuaryZone(
   lastButtress.position.set(9.5, hallH / 2, hallD / 2 + 0.28);
   hallGroup.add(lastButtress);
 
-  // Warm sanctuary interior spill lights
+  // Warm sanctuary interior spill light anchors for fixed LightPool
   for (const lx of [-6.0, 0.0, 6.0]) {
-    const light = new THREE.PointLight(0xffb858, 14, 24, 1.45);
-    light.position.set(lx, 4.2, hallD / 2 + 3.4);
-    hallGroup.add(light);
+    lightAnchors.push({
+      x: cx + 1.0 + lx,
+      y: baseY + 4.2,
+      z: cz - 7.5 + hallD / 2 + 3.4,
+      color: 0xffb858,
+      intensity: 15,
+      distance: 24,
+      phase: lx,
+    });
   }
   group.add(hallGroup);
 
@@ -189,9 +198,15 @@ export function buildSanctuaryZone(
   );
   anvil.position.set(-0.8, 0.48, 0.5);
   forgeGroup.add(anvil);
-  const forgeLight = new THREE.PointLight(0xff7728, 12, 16, 1.5);
-  forgeLight.position.set(0.8, 2.2, 0.0);
-  forgeGroup.add(forgeLight);
+  lightAnchors.push({
+    x: cx + 12.2 + 0.8,
+    y: baseY + 2.2,
+    z: cz + 6.5,
+    color: 0xff7728,
+    intensity: 13,
+    distance: 16,
+    phase: 1.7,
+  });
   group.add(forgeGroup);
   obstacles.push({ x: cx + 12.2, z: cz + 6.5, radius: 3.4 });
 
@@ -296,11 +311,17 @@ export function buildSanctuaryZone(
   shrineOrb.position.y = 2.4;
   shrineGroup.add(shrineOrb);
 
-  const shrineLight = new THREE.PointLight(0xf0b552, 10, 15, 1.5);
-  shrineLight.position.y = 2.6;
-  shrineGroup.add(shrineLight);
+  lightAnchors.push({
+    x: SHRINE_POS.x,
+    y: baseY + 2.6,
+    z: SHRINE_POS.z,
+    color: 0xf0b552,
+    intensity: 11,
+    distance: 16,
+    phase: 2.3,
+  });
   group.add(shrineGroup);
   obstacles.push({ x: SHRINE_POS.x, z: SHRINE_POS.z, radius: 1.35 });
 
-  return { group, shrineOrb };
+  return { group, shrineOrb, lightAnchors };
 }

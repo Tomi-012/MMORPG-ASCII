@@ -279,6 +279,8 @@ export class HorseRig {
   public saddleAnchor: THREE.Group;
   private bodyGroup: THREE.Group;
   private neckGroup: THREE.Group;
+  private leftEar: THREE.Mesh;
+  private rightEar: THREE.Mesh;
   private maneStrands: THREE.Mesh[] = [];
   private tailSegments: THREE.Group[] = [];
   private legs: ArticulatedLeg[];
@@ -289,6 +291,9 @@ export class HorseRig {
   private underbellyMat: THREE.MeshStandardMaterial;
   private maneMat: THREE.MeshStandardMaterial;
   private hoofMat: THREE.MeshStandardMaterial;
+  private bardingMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  private smoothSpeed = 0;
+  private gaitPhase = 0;
 
   constructor() {
     this.root = new THREE.Group();
@@ -336,6 +341,7 @@ export class HorseRig {
 
     // Glossy dark almond eyes & soft velvety muzzle tip
     const eyeMat = new THREE.MeshStandardMaterial({ color: 0x10141c, roughness: 0.15, metalness: 0.25 });
+    const ears: THREE.Mesh[] = [];
     for (const side of [-1, 1]) {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), eyeMat);
       eye.scale.set(0.65, 0.9, 1.1);
@@ -349,7 +355,10 @@ export class HorseRig {
       ear.rotation.z = -side * 0.22;
       ear.rotation.x = 0.24;
       this.neckGroup.add(ear);
+      ears.push(ear);
     }
+    this.leftEar = ears[0];
+    this.rightEar = ears[1];
 
     // Smooth curved multi-strand flowing mane locks along neck crest
     for (let m = 0; m < 8; m++) {
@@ -467,7 +476,27 @@ export class HorseRig {
   }
 
   private clearGroup(g: THREE.Group): void {
-    while (g.children.length > 0) g.remove(g.children[0]);
+    for (let i = g.children.length - 1; i >= 0; i--) {
+      const child = g.children[i];
+      child.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.geometry) {
+          obj.geometry.dispose();
+        }
+      });
+      g.remove(child);
+    }
+  }
+
+  private getCachedBardingMat(
+    key: string,
+    builder: () => THREE.MeshStandardMaterial
+  ): THREE.MeshStandardMaterial {
+    let m = this.bardingMatCache.get(key);
+    if (!m) {
+      m = builder();
+      this.bardingMatCache.set(key, m);
+    }
+    return m;
   }
 
   public applyAppearance(classId: ClassId, mountGearItemId: string | null): void {
@@ -482,29 +511,36 @@ export class HorseRig {
     if (!item?.visual) return;
 
     const v = item.visual;
-    const tex = getWorldTextures().armorPlate;
     const isMetal =
       v.style === 'knightSteelBarding' ||
       v.style === 'samuraiGoldenBamen' ||
       v.style === 'valkyrieSilverBarding';
-    const cP = new THREE.Color(v.primaryColor);
-    const pMat = new THREE.MeshStandardMaterial({
-      color: v.primaryColor,
-      map: isMetal ? tex : null,
-      roughness: 0.42,
-      metalness: isMetal ? 0.68 : 0.22,
-      emissive: v.emissiveColor ?? cP.clone().multiplyScalar(0.18).getHex(),
-      emissiveIntensity: v.emissiveColor ? 0.35 : 0.18,
-      side: THREE.DoubleSide,
-    });
-    const aMat = new THREE.MeshStandardMaterial({
-      color: v.accentColor,
-      roughness: 0.36,
-      metalness: 0.62,
-      emissive: new THREE.Color(v.accentColor).multiplyScalar(0.15).getHex(),
-      emissiveIntensity: 0.18,
-      side: THREE.DoubleSide,
-    });
+    const pMat = this.getCachedBardingMat(
+      `hp_${v.primaryColor}_${v.emissiveColor ?? 'n'}_${isMetal}`,
+      () => {
+        const tex = getWorldTextures().armorPlate;
+        const cP = new THREE.Color(v.primaryColor);
+        return new THREE.MeshStandardMaterial({
+          color: v.primaryColor,
+          map: isMetal ? tex : null,
+          roughness: 0.42,
+          metalness: isMetal ? 0.68 : 0.22,
+          emissive: v.emissiveColor ?? cP.clone().multiplyScalar(0.18).getHex(),
+          emissiveIntensity: v.emissiveColor ? 0.35 : 0.20,
+          side: THREE.DoubleSide,
+        });
+      }
+    );
+    const aMat = this.getCachedBardingMat(`ha_${v.accentColor}`, () =>
+      new THREE.MeshStandardMaterial({
+        color: v.accentColor,
+        roughness: 0.36,
+        metalness: 0.62,
+        emissive: new THREE.Color(v.accentColor).multiplyScalar(0.15).getHex(),
+        emissiveIntensity: 0.20,
+        side: THREE.DoubleSide,
+      })
+    );
 
     // 1. Contoured Form-Fitting War Saddle Seat + Curved Pommel & Cantle Bows
     const saddleSeat = new THREE.Mesh(createBarrelDrapeGeo(-0.42, 0.44, 0.85, 0.032, 10, 12), pMat);
@@ -662,50 +698,78 @@ export class HorseRig {
   }
 
   public update(dt: number, time: number, speed: number): void {
-    const moving = speed > 0.35;
-    if (moving) {
-      const gallopRate = 7.8 + Math.min(6.5, speed * 0.52);
-      const amp = Math.min(0.78, 0.32 + speed * 0.042);
-      const phases = [0, 0.68, Math.PI, Math.PI + 0.68];
+    // Smooth speed interpolation + continuous integrated gait phase (Walk -> Diagonal Trot -> 3-Beat Gallop)
+    this.smoothSpeed = THREE.MathUtils.lerp(this.smoothSpeed, speed, Math.min(1, dt * 8.5));
+    const moveMix = THREE.MathUtils.clamp(this.smoothSpeed / 2.2, 0, 1);
+    const trotMix = THREE.MathUtils.clamp((this.smoothSpeed - 3.6) / 4.2, 0, 1);
+    const gallopMix = THREE.MathUtils.clamp((this.smoothSpeed - 8.5) / 5.5, 0, 1);
 
-      for (let i = 0; i < 4; i++) {
-        const s = Math.sin(time * gallopRate + phases[i]);
-        const leg = this.legs[i];
-        leg.upper.rotation.x = s * amp;
-        const kneeBend = !leg.isHind ? Math.max(0, -s) * 0.88 : Math.max(0, s) * 0.70;
-        leg.lower.rotation.x = !leg.isHind ? kneeBend : -kneeBend;
-        leg.pastern.rotation.x = Math.sin(time * gallopRate + phases[i] + 0.8) * 0.24;
-      }
+    const freq = 3.2 + this.smoothSpeed * 0.68;
+    this.gaitPhase = (this.gaitPhase + dt * freq) % (Math.PI * 200);
 
-      this.bodyGroup.position.y = 1.42 + Math.sin(time * gallopRate * 2.0) * 0.075;
-      this.bodyGroup.rotation.x = Math.sin(time * gallopRate) * 0.06;
-      this.neckGroup.rotation.x = 0.08 + Math.sin(time * gallopRate - 0.55) * 0.095;
-      this.tailSegments.forEach((t, idx) => {
-        t.rotation.x = 0.28 + Math.sin(time * gallopRate - idx * 0.75) * 0.14;
-        t.rotation.z = Math.sin(time * 4.5 + idx) * 0.07;
-      });
-      this.maneStrands.forEach((strand, idx) => {
-        strand.rotation.z = Math.sin(time * 9.0 + idx * 0.8) * 0.07;
-      });
-    } else {
-      for (let i = 0; i < 4; i++) {
-        const leg = this.legs[i];
-        leg.upper.rotation.x = THREE.MathUtils.lerp(leg.upper.rotation.x, 0, Math.min(1, dt * 8));
-        leg.lower.rotation.x = THREE.MathUtils.lerp(leg.lower.rotation.x, 0, Math.min(1, dt * 8));
-        leg.pastern.rotation.x = THREE.MathUtils.lerp(leg.pastern.rotation.x, 0, Math.min(1, dt * 8));
-      }
-      this.bodyGroup.position.y = 1.42 + Math.sin(time * 2.0) * 0.022;
-      this.bodyGroup.rotation.x = THREE.MathUtils.lerp(this.bodyGroup.rotation.x, 0, Math.min(1, dt * 6));
-      // Gentle natural breathing / relaxed head nod while keeping neck seam anchored inside chest
-      this.neckGroup.rotation.x = 0.04 + Math.sin(time * 0.9) * 0.07;
-      this.neckGroup.rotation.y = Math.sin(time * 0.55) * 0.06;
-      this.tailSegments.forEach((t, idx) => {
-        t.rotation.x = 0.05;
-        t.rotation.z = Math.sin(time * 2.3 - idx * 0.7) * 0.16;
-      });
-      this.maneStrands.forEach((strand, idx) => {
-        strand.rotation.z = Math.sin(time * 1.9 + idx * 0.6) * 0.035;
-      });
+    // Authentic equine limb offsets [LF, RF, LH, RH] in cycles
+    const walkOffsets = [0.25, 0.75, 0.0, 0.50];
+    const trotOffsets = [0.0, 0.50, 0.50, 0.0];
+    const gallopOffsets = [0.42, 0.64, 0.0, 0.22];
+
+    for (let i = 0; i < 4; i++) {
+      const leg = this.legs[i];
+      const wToT = THREE.MathUtils.lerp(walkOffsets[i], trotOffsets[i], trotMix);
+      const cycleOff = THREE.MathUtils.lerp(wToT, gallopOffsets[i], gallopMix);
+      const legAngle = this.gaitPhase - cycleOff * Math.PI * 2;
+
+      const s = Math.sin(legAngle);
+      const swingLift = Math.max(0, Math.cos(legAngle));
+      const amp = 0.22 + trotMix * 0.28 + gallopMix * 0.34;
+
+      const targetUpper = s * amp * moveMix;
+      const targetKnee =
+        (!leg.isHind
+          ? swingLift * (0.48 + gallopMix * 0.52)
+          : -swingLift * (0.36 + gallopMix * 0.32)) * moveMix;
+      const targetPastern = (-s * 0.16 + swingLift * (0.28 + gallopMix * 0.22)) * moveMix;
+
+      leg.upper.rotation.x = THREE.MathUtils.lerp(leg.upper.rotation.x, targetUpper, Math.min(1, dt * 14));
+      leg.lower.rotation.x = THREE.MathUtils.lerp(leg.lower.rotation.x, targetKnee, Math.min(1, dt * 14));
+      leg.pastern.rotation.x = THREE.MathUtils.lerp(leg.pastern.rotation.x, targetPastern, Math.min(1, dt * 14));
     }
+
+    // Natural suspension bounce, longitudinal rock & lateral roll
+    const breath = Math.sin(time * 2.0) * 0.022;
+    const bounce =
+      (Math.sin(this.gaitPhase * (gallopMix > 0.5 ? 1.0 : 2.0)) * (0.045 + gallopMix * 0.055)) * moveMix;
+    this.bodyGroup.position.y = 1.42 + THREE.MathUtils.lerp(breath, bounce, moveMix);
+
+    const gallopPitch = Math.sin(this.gaitPhase + 0.35) * (0.045 + gallopMix * 0.065) * moveMix;
+    this.bodyGroup.rotation.x = THREE.MathUtils.lerp(this.bodyGroup.rotation.x, gallopPitch, Math.min(1, dt * 10));
+    this.bodyGroup.rotation.z =
+      Math.cos(this.gaitPhase) * (0.032 * (1 - gallopMix * 0.6)) * moveMix;
+
+    // Expressive equine head-neck carriage & counterbalance vs relaxed idle grazing look
+    const walkHeadNod = -Math.sin(this.gaitPhase * 2) * 0.055 * (1 - gallopMix);
+    const gallopHeadReach = -Math.sin(this.gaitPhase - 0.5) * 0.13 * gallopMix;
+    const idleNeckPitch = 0.04 + Math.sin(time * 0.85) * 0.075;
+    this.neckGroup.rotation.x = THREE.MathUtils.lerp(
+      idleNeckPitch,
+      0.06 + gallopMix * 0.14 + walkHeadNod + gallopHeadReach,
+      moveMix
+    );
+    this.neckGroup.rotation.y = THREE.MathUtils.lerp(Math.sin(time * 0.52) * 0.075, 0, moveMix);
+
+    // Subtle living ear swivels
+    const earTwitch = Math.sin(time * 1.7) * 0.06 + Math.max(0, Math.sin(time * 4.3) - 0.85) * 0.5;
+    this.leftEar.rotation.x = 0.24 + earTwitch;
+    this.rightEar.rotation.x = 0.24 - earTwitch * 0.5;
+
+    // Flowing curved tail & mane shimmer
+    this.tailSegments.forEach((t, idx) => {
+      const liftTail = 0.06 + gallopMix * 0.32 + moveMix * 0.18;
+      const tailWave = Math.sin(this.gaitPhase - idx * 0.7) * (0.08 + moveMix * 0.11);
+      t.rotation.x = liftTail + tailWave;
+      t.rotation.z = Math.sin(time * (2.2 + moveMix * 2.5) - idx * 0.7) * (0.14 - gallopMix * 0.06);
+    });
+    this.maneStrands.forEach((strand, idx) => {
+      strand.rotation.z = Math.sin(time * (1.8 + moveMix * 6.0) + idx * 0.7) * (0.03 + moveMix * 0.05);
+    });
   }
 }

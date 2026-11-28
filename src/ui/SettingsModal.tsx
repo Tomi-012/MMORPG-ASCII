@@ -108,6 +108,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
 
             <label style={{ display: 'grid', gap: 4 }}>
               <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                Kecerahan Layar ASCII ({Math.round((settings.brightness ?? 1.18) * 100)}%)
+              </span>
+              <input
+                type="range"
+                min={0.55}
+                max={1.85}
+                step={0.05}
+                value={settings.brightness ?? 1.18}
+                onChange={(e) =>
+                  gameStore.updateSettings({ brightness: parseFloat(e.target.value) })
+                }
+              />
+            </label>
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {[
+                { label: 'Gelap (85%)', val: 0.85 },
+                { label: 'Seimbang (118%)', val: 1.18 },
+                { label: 'Terang (150%)', val: 1.5 },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className={`ascii-btn${Math.abs((settings.brightness ?? 1.18) - preset.val) < 0.03 ? ' ascii-btn--active' : ''}`}
+                  onClick={() => gameStore.updateSettings({ brightness: preset.val })}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <label style={{ display: 'grid', gap: 4 }}>
+              <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                 Intensitas Kabut &amp; Kilau Bloom ({Math.round(settings.bloomIntensity * 100)}%)
               </span>
               <input

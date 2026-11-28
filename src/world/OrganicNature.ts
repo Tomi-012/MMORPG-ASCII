@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getWorldTextures } from './ProceduralTextures';
 
-export type TreeKind = 'pine' | 'sage' | 'willow' | 'autumn';
+export type TreeKind = 'pine' | 'sage' | 'willow' | 'autumn' | 'sakura';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -401,6 +401,7 @@ export class TreeSystem {
     sage: [],
     willow: [],
     pine: [],
+    sakura: [],
   };
 
   private barkMat: THREE.ShaderMaterial | null = null;
@@ -506,6 +507,11 @@ export class TreeSystem {
       else if (pick > 0.36) col.setRGB(0.76, 0.25, 0.11);
       else if (pick > 0.14) col.setRGB(0.82, 0.36, 0.12);
       else col.setRGB(0.48, 0.13, 0.08);
+    } else if (kind === 'sakura') {
+      if (pick > 0.72) col.setRGB(0.98, 0.84, 0.90);
+      else if (pick > 0.34) col.setRGB(0.95, 0.62, 0.76);
+      else if (pick > 0.12) col.setRGB(0.88, 0.48, 0.66);
+      else col.setRGB(0.74, 0.36, 0.54);
     } else if (kind === 'sage') {
       if (pick > 0.62) col.setRGB(0.36, 0.74, 0.64);
       else if (pick > 0.25) col.setRGB(0.26, 0.58, 0.50);
@@ -799,6 +805,7 @@ export class TreeSystem {
 
     const kindConfigs: { kind: TreeKind; tex: THREE.CanvasTexture; willowMode: number }[] = [
       { kind: 'autumn', tex: texBroad, willowMode: 0.0 },
+      { kind: 'sakura', tex: texBroad, willowMode: 0.0 },
       { kind: 'sage', tex: texBroad, willowMode: 0.0 },
       { kind: 'willow', tex: texWillow, willowMode: 1.0 },
       { kind: 'pine', tex: texPine, willowMode: 0.0 },
@@ -950,5 +957,150 @@ export class TreeSystem {
     this.barkMat?.dispose();
     for (const m of this.leafMats) m.dispose();
     for (const t of this.leafTextures) t.dispose();
+  }
+}
+
+export interface ScatteredRockSpec {
+  x: number;
+  y: number;
+  z: number;
+  sx: number;
+  sy: number;
+  sz: number;
+  ry: number;
+}
+
+/**
+ * Batches dozens of stratified craggy boulders across riverbanks & hillsides into just 2 GPU draw calls.
+ */
+export function createScatteredRocksMesh(specs: ScatteredRockSpec[]): THREE.Group {
+  const group = new THREE.Group();
+  const textures = getWorldTextures();
+  const rockMat = new THREE.MeshStandardMaterial({
+    color: 0x8a9cad,
+    vertexColors: true,
+    map: textures.wetCliff,
+    roughness: 0.58,
+    metalness: 0.14,
+  });
+
+  const dummy = new THREE.Object3D();
+  for (let variant = 0; variant < 2; variant++) {
+    const subset = specs.filter((_, idx) => idx % 2 === variant);
+    if (subset.length === 0) continue;
+
+    const inst = new THREE.InstancedMesh(getRockVariant(variant * 3 + 1, true), rockMat, subset.length);
+    for (let i = 0; i < subset.length; i++) {
+      const sp = subset[i];
+      dummy.position.set(sp.x, sp.y, sp.z);
+      dummy.rotation.set(0.06, sp.ry, -0.05);
+      dummy.scale.set(sp.sx, sp.sy, sp.sz);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    group.add(inst);
+  }
+  return group;
+}
+
+/**
+ * GPU-animated Falling Sakura Blossom Petal Snow around Sakura Blossom Grove & Village Gate.
+ */
+export class SakuraPetalSystem {
+  public mesh: THREE.InstancedMesh;
+  private material: THREE.ShaderMaterial;
+
+  constructor(centerX: number, centerZ: number, count = 340) {
+    const petalGeo = new THREE.PlaneGeometry(0.16, 0.22);
+    this.material = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        attribute vec3 aOffset;
+        attribute vec3 aColor;
+        attribute float aPhase;
+
+        varying vec3 vColor;
+
+        void main() {
+          vColor = aColor;
+          float fallCycle = fract(aPhase + uTime * 0.085);
+          float y = aOffset.y + (1.0 - fallCycle) * 8.5;
+          float windX = sin(uTime * 0.9 + aPhase * 6.28) * 1.85 + uTime * 0.55;
+          float windZ = cos(uTime * 0.75 + aPhase * 4.5) * 1.45;
+          vec3 center = vec3(
+            aOffset.x + mod(windX, 34.0) - 17.0,
+            y,
+            aOffset.z + windZ
+          );
+
+          // Flutter tumble rotation per petal
+          float ang = uTime * 3.2 + aPhase * 12.0;
+          float s = sin(ang);
+          float c = cos(ang);
+          vec3 p = position;
+          vec3 rotP = vec3(p.x * c - p.y * s * 0.5, p.x * s * 0.5 + p.y * c, p.z + sin(ang * 1.4) * 0.08);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(center + rotP, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        varying vec3 vColor;
+        void main() {
+          gl_FragColor = vec4(vColor, 0.92);
+        }
+      `,
+    });
+
+    this.mesh = new THREE.InstancedMesh(petalGeo, this.material, count);
+    this.mesh.frustumCulled = false;
+
+    const offsets = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const phases = new Float32Array(count);
+    const dummy = new THREE.Object3D();
+    const rng = mulberry32(55123);
+
+    for (let i = 0; i < count; i++) {
+      const ang = rng() * Math.PI * 2;
+      const rad = rng() * 19.0;
+      offsets[i * 3] = centerX + Math.cos(ang) * rad;
+      offsets[i * 3 + 1] = 0.6 + rng() * 1.4;
+      offsets[i * 3 + 2] = centerZ + Math.sin(ang) * rad;
+
+      if (rng() > 0.65) {
+        colors[i * 3] = 0.99;
+        colors[i * 3 + 1] = 0.88;
+        colors[i * 3 + 2] = 0.94;
+      } else {
+        colors[i * 3] = 0.96;
+        colors[i * 3 + 1] = 0.62;
+        colors[i * 3 + 2] = 0.78;
+      }
+      phases[i] = rng();
+      dummy.position.set(0, 0, 0);
+      dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, dummy.matrix);
+    }
+
+    petalGeo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 3));
+    petalGeo.setAttribute('aColor', new THREE.InstancedBufferAttribute(colors, 3));
+    petalGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  public update(time: number): void {
+    this.material.uniforms.uTime.value = time;
+  }
+
+  public dispose(): void {
+    this.mesh.geometry.dispose();
+    this.material.dispose();
   }
 }

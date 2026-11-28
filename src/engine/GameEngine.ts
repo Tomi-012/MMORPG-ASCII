@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CLASS_PRESETS, getNextClassId } from '../data/classes';
 import { ITEMS_CATALOG } from '../data/items';
 import { SKILLS_CATALOG } from '../data/skills';
-import { FloatingDamage, MinimapEntity, ProjectedLabel } from '../data/types';
+import { FloatingDamage, MinimapEntity, ProjectedLabel, WorldLightAnchor } from '../data/types';
 import { CharacterRig } from '../entities/CharacterRig';
 import { EnemyEntity, EnemyManager } from '../entities/EnemyManager';
 import { HorseRig } from '../entities/HorseRig';
@@ -10,12 +10,13 @@ import { LootSystem } from '../entities/LootSystem';
 import { SkillVfxSystem } from '../entities/SkillVfxSystem';
 import { gameStore } from '../state/gameStore';
 import { GrassField } from '../world/GrassField';
-import { TreeSystem } from '../world/OrganicNature';
+import { SakuraPetalSystem, TreeSystem } from '../world/OrganicNature';
 import { buildSanctuaryZone } from '../world/SanctuaryZone';
 import { AnimatedFlame, buildVillageAndRuins } from '../world/VillageAndRuins';
 import { WaterfallSystem } from '../world/WaterfallSystem';
 import {
   buildTerrainAndProps,
+  CITY_POS,
   getEntityGroundY,
   getZoneName,
   HORSE_SPAWN,
@@ -23,6 +24,7 @@ import {
   ObstacleCircle,
   PLAYER_SPAWN,
   RUINS_POS,
+  SAKURA_GROVE_POS,
   SHOGUN_ALTAR_POS,
   SHRINE_POS,
   VILLAGE_POS,
@@ -45,8 +47,10 @@ interface ActiveDamageText {
 export type ZoneWaypointId =
   | 'waterfall'
   | 'lake'
+  | 'sakura'
   | 'sanctuary'
   | 'village'
+  | 'city'
   | 'arena'
   | 'shogun'
   | 'cave'
@@ -62,6 +66,7 @@ export class GameEngine {
   private waterfall: WaterfallSystem;
   private grass: GrassField;
   private treeSystem: TreeSystem;
+  private sakuraPetals: SakuraPetalSystem;
   private updateOuterFlora: (time: number) => void;
   private sound: SoundEngine;
 
@@ -75,19 +80,22 @@ export class GameEngine {
   private obstacles: ObstacleCircle[];
   private playerLight: THREE.PointLight;
   private playerRimLight: THREE.PointLight;
+  private vfxLight: THREE.PointLight;
+  private worldLightPool: THREE.PointLight[] = [];
+  private lightAnchors: WorldLightAnchor[] = [];
   private closeUpMode = false;
 
   private playerPos = PLAYER_SPAWN.clone();
-  private playerYaw = -0.35;
+  private playerYaw = Math.PI * 0.85;
   private horsePos = HORSE_SPAWN.clone();
-  private horseYaw = 0.92;
+  private horseYaw = 0.65;
   private isMounted = false;
   private horseSummoned = false;
   private autoMountOnArrive = false;
 
   private keys = new Set<string>();
   private virtualMove = { x: 0, z: 0 };
-  private cameraAzimuth = 0.10;
+  private cameraAzimuth = 0.14;
   private isDraggingCamera = false;
   private lastPointerX = 0;
   private cameraTarget = new THREE.Vector3();
@@ -122,7 +130,7 @@ export class GameEngine {
       antialias: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height);
     this.renderer.setClearColor(0x04060a, 1);
     this.renderer.localClippingEnabled = true;
@@ -130,20 +138,20 @@ export class GameEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x04070d);
-    // Crisp dark-fantasy atmospheric fog preserving micro-ASCII depth contrast
-    this.scene.fog = new THREE.FogExp2(0x04070d, 0.0068);
+    this.scene.fog = new THREE.FogExp2(0x04070d, 0.0064);
 
-    this.camera = new THREE.PerspectiveCamera(30, width / height, 0.5, 290);
+    // Restored isometric 3/4 MMORPG perspective camera
+    this.camera = new THREE.PerspectiveCamera(32, width / height, 0.5, 290);
 
-    // Balanced Chiaroscuro Moonlight Lighting preserving deep dark shadows & sharp glyph highlights
-    const hemi = new THREE.HemisphereLight(0x6b8eb8, 0x1a2233, 0.68);
+    // Balanced Chiaroscuro Moonlight Lighting with readable midtones in Ruins & Monster Lairs
+    const hemi = new THREE.HemisphereLight(0x7497c2, 0x202a3d, 0.92);
     this.scene.add(hemi);
 
-    const moonDir = new THREE.DirectionalLight(0xe4effc, 1.52);
+    const moonDir = new THREE.DirectionalLight(0xeef6ff, 1.78);
     moonDir.position.set(-32, 46, 28);
     this.scene.add(moonDir);
 
-    const rimDir = new THREE.DirectionalLight(0x88b0e2, 0.56);
+    const rimDir = new THREE.DirectionalLight(0x90b9eb, 0.78);
     rimDir.position.set(32, 24, -34);
     this.scene.add(rimDir);
 
@@ -152,27 +160,34 @@ export class GameEngine {
     this.scene.add(terrain.group);
     this.obstacles = terrain.obstacles;
     this.treeSystem = terrain.treeSystem;
+    this.lightAnchors.push(...terrain.lightAnchors);
 
     const sanctuary = buildSanctuaryZone(this.obstacles, this.treeSystem);
     this.scene.add(sanctuary.group);
     this.shrineOrb = sanctuary.shrineOrb;
+    this.lightAnchors.push(...sanctuary.lightAnchors);
 
     this.treeSystem.finalize();
     this.scene.add(this.treeSystem.group);
 
+    this.sakuraPetals = new SakuraPetalSystem(SAKURA_GROVE_POS.x, SAKURA_GROVE_POS.z, 320);
+    this.scene.add(this.sakuraPetals.mesh);
+
     const outerZones = buildVillageAndRuins(this.obstacles);
     this.scene.add(outerZones.group);
     this.flames = outerZones.flames;
+    this.lightAnchors.push(...outerZones.lightAnchors);
     this.updateOuterFlora = outerZones.updateFlora;
 
     this.waterfall = new WaterfallSystem();
     this.scene.add(this.waterfall.group);
+    this.lightAnchors.push(...this.waterfall.lightAnchors);
 
     this.water = new WaterReflectionSystem(195);
     this.water.setBoulders(terrain.riverBoulders);
     this.scene.add(this.water.mesh);
 
-    this.grass = new GrassField(22000);
+    this.grass = new GrassField(18000);
     this.scene.add(this.grass.mesh);
     this.scene.add(this.grass.wildflowerMesh);
     this.scene.add(this.grass.moonbeams);
@@ -185,13 +200,23 @@ export class GameEngine {
     this.playerRig.root.rotation.y = this.playerYaw;
     this.scene.add(this.playerRig.root);
 
-    this.playerLight = new THREE.PointLight(0xffe6cc, 5.2, 11.5, 1.45);
+    // Fixed Constant 8-PointLight Pool (prevents WebGL shader recompilation lag on class switch/VFX!)
+    this.playerLight = new THREE.PointLight(0xffe6cc, 7.2, 13.5, 1.45);
     this.playerLight.position.set(0, 3.8, 1.8);
     this.scene.add(this.playerLight);
 
-    this.playerRimLight = new THREE.PointLight(0xaad2ff, 4.2, 10.5, 1.5);
+    this.playerRimLight = new THREE.PointLight(0xaad2ff, 5.6, 12.5, 1.5);
     this.playerRimLight.position.set(-1.8, 3.4, -2.0);
     this.scene.add(this.playerRimLight);
+
+    this.vfxLight = new THREE.PointLight(0xffd078, 0, 22.0, 1.45);
+    this.scene.add(this.vfxLight);
+
+    for (let i = 0; i < 5; i++) {
+      const pl = new THREE.PointLight(0xffbe5c, 0, 22, 1.45);
+      this.scene.add(pl);
+      this.worldLightPool.push(pl);
+    }
 
     this.horseRig = new HorseRig();
     this.horsePos.y = getEntityGroundY(this.horsePos.x, this.horsePos.z);
@@ -201,8 +226,9 @@ export class GameEngine {
 
     this.enemies = new EnemyManager();
     this.scene.add(this.enemies.root);
+    this.lightAnchors.push(...this.enemies.lightAnchors);
 
-    this.vfx = new SkillVfxSystem();
+    this.vfx = new SkillVfxSystem(this.vfxLight);
     this.scene.add(this.vfx.root);
 
     this.loot = new LootSystem();
@@ -271,7 +297,8 @@ export class GameEngine {
       settings.density,
       settings.colorMode,
       settings.bloomIntensity,
-      this.renderer.getPixelRatio()
+      this.renderer.getPixelRatio(),
+      settings.brightness ?? 1.18
     );
     this.sound.setEnabled(settings.soundEnabled);
   }
@@ -286,12 +313,14 @@ export class GameEngine {
     const coords: Record<ZoneWaypointId, [number, number]> = {
       waterfall: [-28.5, -24.5],
       lake: [-8.5, -4.5],
+      sakura: [SAKURA_GROVE_POS.x + 5, SAKURA_GROVE_POS.z + 5],
       sanctuary: [31.0, -20.0],
-      village: [VILLAGE_POS.x + 2, VILLAGE_POS.z - 2],
+      village: [VILLAGE_POS.x + 4, VILLAGE_POS.z - 2],
+      city: [CITY_POS.x, CITY_POS.z - 6],
       arena: [RUINS_POS.x - 10, RUINS_POS.z + 2],
       shogun: [SHOGUN_ALTAR_POS.x - 12, SHOGUN_ALTAR_POS.z - 8],
       cave: [-4.5, -18.5],
-      spider: [8.0, 26.5],
+      spider: [8.0, 27.5],
     };
     const [tx, tz] = coords[zone];
     this.playerPos.set(tx, getEntityGroundY(tx, tz), tz);
@@ -834,21 +863,46 @@ export class GameEngine {
       }
     }
 
-    // World animations (Waterfall, Rivers, Grass, Trees, Bamboo, Shrine, Campfire flames, VFX, Loot)
+    // World animations (Waterfall, Rivers, Grass, Trees, Sakura Petals, Bamboo & Waterwheel, Shrine, Flames)
     this.waterfall.update(dt, this.elapsed, (rx, rz, str) => {
       this.water.addRipple(rx, rz, this.elapsed, str);
     });
     this.grass.update(this.elapsed, this.playerPos, this.horsePos);
     this.treeSystem.update(this.elapsed);
+    this.sakuraPetals.update(this.elapsed);
     this.updateOuterFlora(this.elapsed);
     this.shrineOrb.rotation.y = this.elapsed * 1.4;
     this.shrineOrb.position.y = 2.4 + Math.sin(this.elapsed * 2.5) * 0.16;
 
     for (const f of this.flames) {
       const flick = 0.84 + Math.sin(this.elapsed * 9.5 + f.phase) * 0.12 + Math.cos(this.elapsed * 15.0 + f.phase) * 0.08;
-      f.light.intensity = f.baseIntensity * flick;
       f.mesh.scale.setScalar(0.88 + flick * 0.22);
       f.mesh.rotation.y = this.elapsed * 2.5 + f.phase;
+    }
+
+    // Dynamically assign 5 pooled PointLights to nearest world light anchors with smooth flicker
+    const sorted = this.lightAnchors
+      .map((a) => ({
+        anchor: a,
+        dSq: (a.x - this.playerPos.x) ** 2 + (a.z - this.playerPos.z) ** 2,
+      }))
+      .sort((a, b) => a.dSq - b.dSq);
+    for (let i = 0; i < this.worldLightPool.length; i++) {
+      const pl = this.worldLightPool[i];
+      const item = sorted[i];
+      if (item && item.dSq < 1800) {
+        const a = item.anchor;
+        const flick =
+          a.phase !== undefined
+            ? 0.86 + Math.sin(this.elapsed * 8.5 + a.phase) * 0.14
+            : 1.0;
+        pl.position.set(a.x, a.y, a.z);
+        pl.color.setHex(a.color);
+        pl.distance = a.distance;
+        pl.intensity = a.intensity * flick;
+      } else {
+        pl.intensity = 0;
+      }
     }
 
     this.vfx.update(dt);
@@ -897,12 +951,12 @@ export class GameEngine {
     const zoom = snap.settings.cameraZoom;
     const isClose = zoom < 0.62;
     this.cameraTarget.lerp(
-      new THREE.Vector3(this.playerPos.x, this.playerPos.y + (isClose ? 1.65 : 1.55), this.playerPos.z),
+      new THREE.Vector3(this.playerPos.x, this.playerPos.y + (isClose ? 1.75 : 1.6), this.playerPos.z),
       Math.min(1, dt * 8.5)
     );
 
-    const dist = 15.6 * zoom;
-    const height = (isClose ? 4.4 : 7.0) * zoom;
+    const dist = 16.0 * zoom;
+    const height = (isClose ? 5.6 : 10.8) * zoom;
     let shakeX = 0;
     let shakeY = 0;
     if (this.cameraShake > 0) {
@@ -1093,7 +1147,8 @@ export class GameEngine {
       this.camera,
       this.cameraTarget,
       this.elapsed,
-      settings.reflectionEnabled
+      settings.reflectionEnabled,
+      [this.grass.mesh, this.grass.wildflowerMesh, this.grass.fireflies, this.sakuraPetals.mesh]
     );
 
     this.renderer.setRenderTarget(this.asciiPost.renderTarget);
@@ -1145,8 +1200,10 @@ export class GameEngine {
       e.preventDefault();
       this.cycleTarget();
     } else if (e.code === 'KeyC') {
+      e.preventDefault();
       gameStore.switchClass(getNextClassId(gameStore.getSnapshot().activeClass));
     } else if (e.code === 'KeyV') {
+      e.preventDefault();
       this.toggleCloseUpView();
     }
   };
@@ -1224,9 +1281,14 @@ export class GameEngine {
     window.removeEventListener('pointerup', this.handlePointerUp);
     this.renderer.domElement.removeEventListener('wheel', this.handleWheel);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
+    gameStore.onEquipmentVisualChanged = undefined;
+    gameStore.onClassChanged = undefined;
+    gameStore.onSettingsChanged = undefined;
+    gameStore.onPlayEquipSound = undefined;
     this.asciiPost.dispose();
     this.water.dispose();
     this.treeSystem.dispose();
+    this.sakuraPetals.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

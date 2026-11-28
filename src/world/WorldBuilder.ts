@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { WorldLightAnchor } from '../data/types';
 import { WATER_LEVEL } from '../engine/WaterReflection';
-import { getRockVariant, TreeSystem } from './OrganicNature';
+import { createScatteredRocksMesh, getRockVariant, ScatteredRockSpec, TreeSystem } from './OrganicNature';
 import { getWorldTextures } from './ProceduralTextures';
 
 export interface ObstacleCircle {
@@ -19,13 +20,15 @@ export const WORLD_LIMIT = 84;
 export const WATERFALL_POS = new THREE.Vector3(-32, 0, -36);
 export const WATERFALL_SIDE_POS = new THREE.Vector3(-16.5, 0, -38.5);
 export const SHRINE_POS = new THREE.Vector3(28, 2.0, -24);
-export const PLAYER_SPAWN = new THREE.Vector3(-8.2, 0, -5.2);
-export const HORSE_SPAWN = new THREE.Vector3(-12.4, 0, -6.4);
-export const VILLAGE_POS = new THREE.Vector3(-44, 1.4, 34);
-export const RUINS_POS = new THREE.Vector3(36, 0.8, 22);
+export const PLAYER_SPAWN = new THREE.Vector3(-8.5, 0, -4.5);
+export const HORSE_SPAWN = new THREE.Vector3(-14.5, 0, -10.5);
+export const VILLAGE_POS = new THREE.Vector3(-46, 1.35, 36);
+export const RUINS_POS = new THREE.Vector3(38, 0.85, 20);
 export const SHOGUN_ALTAR_POS = new THREE.Vector3(58, 2.2, 56);
 export const MOONLIT_CAVE_POS = new THREE.Vector3(-4, 0.5, -24.5);
-export const SPIDER_LAIR_POS = new THREE.Vector3(14, 0.75, 31);
+export const SPIDER_LAIR_POS = new THREE.Vector3(11, 0.75, 32);
+export const SAKURA_GROVE_POS = new THREE.Vector3(-48, 1.0, -4);
+export const CITY_POS = new THREE.Vector3(-6, 1.05, 58);
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -33,13 +36,16 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 /**
- * Expanded 168x168m analytical heightfield uniting 6 rich zones seamlessly:
- * 1. NW (-44..-10, -48..-22): Twin-Tier Waterfall Gorge & Misty Plunge Pool
- * 2. Center (-36..12, -26..24): Moonlit Mirror Lake & Cypress Lantern Isle
- * 3. NE (16..56, -52..-12): Grand Obsidian Sanctuary Complex (terrace y=2.0)
- * 4. SW (-64..-26, 18..58): Crimson Torii Village & Pagoda Hamlet (hillside y=1.35)
- * 5. E/SE (18..68, 4..48): Cursed Pine Grounds & Ruined Castle Arena
- * 6. Far SE (44..74, 44..72): Shogun's Basalt Sanctum (boss dais y=2.2)
+ * Expanded 168x168m analytical heightfield uniting all MMORPG zones seamlessly
+ * plus Two Connected Winding Rivers draining Moonlit Mirror Lake southward:
+ * 1. NW (-44..-10, -48..-22): Twin-Tier Waterfall Gorge & Plunge Pool
+ * 2. Center (-36..12, -26..24): Moonlit Mirror Lake + Moon-Bridge + Cypress Islet
+ * 3. W (-60..-34, -18..10): Sakura Blossom Grove Terrace (y=1.0)
+ * 4. NE (16..56, -52..-12): Grand Obsidian Sanctuary Complex (y=2.0)
+ * 5. SW (-64..-32, 22..56): Cozy Crimson Torii Village & Waterwheel Mill (y=1.35)
+ * 6. South (-22..10, 44..72): Ironvale Walled City & Grand Gatehouse (y=1.05)
+ * 7. E/SE (22..68, 4..44): Cursed Pine Grounds & Ruined Castle Arena
+ * 8. Far SE (44..74, 44..72): Shogun's Basalt Sanctum (y=2.2)
  */
 export function getTerrainHeight(x: number, z: number): number {
   let h =
@@ -48,12 +54,32 @@ export function getTerrainHeight(x: number, z: number): number {
     Math.cos(z * 0.072) * 0.25 +
     Math.sin((x + z) * 0.11) * 0.14;
 
-  // Main Mirror Lake basin (broad reflective lake)
+  // Main Mirror Lake basin
   const lakeDx = (x + 12.0) / 23.0;
   const lakeDz = (z - 2.0) / 21.0;
   const lakeDist = Math.sqrt(lakeDx * lakeDx + lakeDz * lakeDz);
   const lakeCarve = 1 - smoothstep(0.55, 1.12, lakeDist);
   h -= lakeCarve * 1.35;
+
+  // Connected River 1: Western Village Stream draining Mirror Lake southward beside Village & Waterwheel
+  if (z >= 10.0 && z <= 84.0) {
+    const wCenter = -26.0 + Math.sin(Math.max(0, z - 14.0) * 0.14) * 3.6;
+    const wDist = Math.abs(x - wCenter) / 3.9;
+    const wMask = smoothstep(10.0, 16.0, z) * (1 - smoothstep(0.45, 1.08, wDist));
+    h -= wMask * 1.28;
+  }
+
+  // Connected River 2: Eastern Castle River meandering southeast under Stone Bridge & past Ruins/City
+  if (z >= 8.0 && z <= 84.0) {
+    const eCenter =
+      6.0 +
+      Math.max(0, z - 10.0) * 0.46 +
+      Math.sin(Math.max(0, z - 10.0) * 0.14) * 3.0 +
+      smoothstep(14.0, 26.0, z) * 6.0;
+    const eDist = Math.abs(x - eCenter) / 4.1;
+    const eMask = smoothstep(8.0, 14.0, z) * (1 - smoothstep(0.45, 1.08, eDist));
+    h -= eMask * 1.28;
+  }
 
   // Central Cypress Lantern Islet inside Mirror Lake at (-18, 8)
   const isleDist = Math.hypot((x + 18.0) / 6.2, (z - 8.0) / 5.5);
@@ -67,7 +93,7 @@ export function getTerrainHeight(x: number, z: number): number {
   const poolCarve = 1 - smoothstep(0.42, 1.12, poolDist);
   h -= poolCarve * 1.25;
 
-  // Iconic Lush Grass Bank directly north of player spawn
+  // Lush Grass Bank directly north of player spawn
   const bankDist = Math.hypot((x + 6.5) / 13.0, (z + 18.5) / 7.5);
   const bankMask = 1 - smoothstep(0.45, 1.1, bankDist);
   h = THREE.MathUtils.lerp(h, 0.62, bankMask * 0.88);
@@ -77,15 +103,19 @@ export function getTerrainHeight(x: number, z: number): number {
   const cliffBack = smoothstep(-32.0, -42.0, z) * (1 - smoothstep(0.62, 1.18, Math.abs(cliffDx)));
   h += cliffBack * 14.5;
 
-  // Flanking western mountain ridge
-  const westRidge = smoothstep(-44.0, -64.0, x) * smoothstep(8.0, -32.0, z);
+  // Flanking far western mountain ridge (pushed out west so Sakura Grove sits cleanly!)
+  const westRidge = smoothstep(-60.0, -76.0, x) * smoothstep(8.0, -36.0, z);
   h += westRidge * 9.5;
+
+  // Sakura Blossom Grove scenic terrace at (-48, -4)
+  const sakuraDist = Math.hypot((x + 48.0) / 14.5, (z + 4.0) / 14.5);
+  const sakuraMask = 1 - smoothstep(0.58, 1.06, sakuraDist);
+  h = THREE.MathUtils.lerp(h, 1.0, sakuraMask * 0.92);
 
   // Elevated Grand Obsidian Sanctuary Terrace (NE: x 18..54, z -48..-14)
   const sanctX = smoothstep(13.0, 20.0, x) * (1 - smoothstep(52.0, 60.0, x));
   const sanctZ = smoothstep(-52.0, -45.0, z) * (1 - smoothstep(-15.0, -8.5, z));
-  const sanctPlateau = sanctX * sanctZ;
-  h = THREE.MathUtils.lerp(h, 2.0, sanctPlateau);
+  h = THREE.MathUtils.lerp(h, 2.0, sanctX * sanctZ);
 
   // Broad access ramp connecting Mirror Lake east road up to Sanctuary Courtyard
   const rampMask =
@@ -98,16 +128,20 @@ export function getTerrainHeight(x: number, z: number): number {
     h = THREE.MathUtils.lerp(h, THREE.MathUtils.lerp(0.65, 2.0, tRamp), rampMask);
   }
 
-  // Crimson Torii Village & Pagoda Hamlet Hillside Plateau (SW: -58..-28, 22..54)
-  const vilX = smoothstep(-64.0, -54.0, x) * (1 - smoothstep(-28.0, -20.0, x));
+  // Crimson Torii Village Hillside Plateau (SW: -62..-32, 22..54)
+  const vilX = smoothstep(-66.0, -56.0, x) * (1 - smoothstep(-35.0, -29.0, x));
   const vilZ = smoothstep(18.0, 26.0, z) * (1 - smoothstep(52.0, 60.0, z));
-  const vilPlateau = vilX * vilZ;
-  h = THREE.MathUtils.lerp(h, 1.35, vilPlateau * 0.9);
+  h = THREE.MathUtils.lerp(h, 1.35, vilX * vilZ * 0.9);
 
-  // Cursed Pine Grounds & Ruined Castle Arena clearing (E/SE)
-  const arenaDist = Math.hypot((x - 36.0) / 22.0, (z - 22.0) / 20.0);
+  // Ironvale Walled City Flat Cobble Plaza (South: -6, 58)
+  const cityX = smoothstep(-24.0, -18.0, x) * (1 - smoothstep(6.0, 12.0, x));
+  const cityZ = smoothstep(40.0, 46.0, z) * (1 - smoothstep(69.0, 75.0, z));
+  h = THREE.MathUtils.lerp(h, 1.05, cityX * cityZ * 0.96);
+
+  // Cursed Pine Grounds & Ruined Castle Arena clearing (E/SE: 38, 20)
+  const arenaDist = Math.hypot((x - 38.0) / 21.0, (z - 20.0) / 19.0);
   const arenaMask = 1 - smoothstep(0.55, 1.12, arenaDist);
-  h = THREE.MathUtils.lerp(h, 0.78 + Math.sin(x * 0.12) * 0.1, arenaMask * 0.85);
+  h = THREE.MathUtils.lerp(h, 0.85 + Math.sin(x * 0.12) * 0.08, arenaMask * 0.88);
 
   // Shogun's Basalt Sanctum Boss Plateau (Far SE: 58, 56)
   const bossDist = Math.hypot((x - 58.0) / 14.5, (z - 56.0) / 14.5);
@@ -122,10 +156,23 @@ export function isInWater(x: number, z: number): boolean {
 }
 
 export function getEntityGroundY(x: number, z: number): number {
+  // 1. Wooden Moon-Bridge over Mirror Lake
   if (x >= -14.5 && x <= -3.5 && z >= 2.2 && z <= 7.8) {
     const t = (x + 14.5) / 11.0;
     const arch = Math.sin(t * Math.PI) * 1.15;
     return Math.max(getTerrainHeight(x, z), 0.35 + arch);
+  }
+  // 2. Western Village Timber Footbridge at (-26, 34)
+  if (x >= -31.0 && x <= -20.0 && z >= 31.8 && z <= 36.2) {
+    const t = (x + 31.0) / 11.0;
+    const arch = Math.sin(t * Math.PI) * 0.85;
+    return Math.max(getTerrainHeight(x, z), 0.45 + arch);
+  }
+  // 3. Eastern Castle Stone Arch Bridge over East River at (19.5, 22)
+  if (x >= 14.0 && x <= 25.0 && z >= 19.6 && z <= 24.4) {
+    const t = (x - 14.0) / 11.0;
+    const arch = Math.sin(t * Math.PI) * 1.05;
+    return Math.max(getTerrainHeight(x, z), 0.42 + arch);
   }
   const h = getTerrainHeight(x, z);
   return Math.max(WATER_LEVEL - 0.05, h);
@@ -135,14 +182,20 @@ export function getZoneName(x: number, z: number): string {
   if (Math.hypot(x - MOONLIT_CAVE_POS.x, z - MOONLIT_CAVE_POS.z) < 10.5) {
     return 'Moonlit Cave Grotto';
   }
+  if (Math.hypot(x - SAKURA_GROVE_POS.x, z - SAKURA_GROVE_POS.z) < 16.0) {
+    return 'Sakura Blossom Grove';
+  }
+  if (x >= -22 && x <= 10 && z >= 42 && z <= 74) {
+    return 'Ironvale Walled City';
+  }
   if (Math.hypot(x - SPIDER_LAIR_POS.x, z - SPIDER_LAIR_POS.z) < 12.5) {
     return 'Webbed Spider Woods';
   }
   if (x < -8 && z < -20) return 'Twin Waterfall Gorge';
   if (x > 14 && z < -8) return 'Obsidian Sanctuary';
-  if (x < -20 && z > 18) return 'Crimson Torii Village';
+  if (x < -28 && z > 20) return 'Crimson Torii Village';
   if (x > 42 && z > 42) return "Shogun's Basalt Sanctum";
-  if (x > 14 && z >= 2) return 'Ruined Castle Grounds';
+  if (x > 22 && z >= 2) return 'Ruined Castle Grounds';
   if (isInWater(x, z)) return 'Moonlit Mirror Lake';
   return 'Reed Shore Meadow';
 }
@@ -152,6 +205,7 @@ export interface WorldBuildResult {
   obstacles: ObstacleCircle[];
   treeSystem: TreeSystem;
   riverBoulders: RiverBoulderSpec[];
+  lightAnchors: WorldLightAnchor[];
 }
 
 export function buildTerrainAndProps(): WorldBuildResult {
@@ -159,11 +213,12 @@ export function buildTerrainAndProps(): WorldBuildResult {
   const obstacles: ObstacleCircle[] = [];
   const treeSystem = new TreeSystem();
   const riverBoulders: RiverBoulderSpec[] = [];
+  const lightAnchors: WorldLightAnchor[] = [];
   const textures = getWorldTextures();
 
-  // Deepened high-resolution terrain keeping shadows dark obsidian & highlights crisp
+  // High-resolution terrain with balanced dark-fantasy shading + road paths to City & Sakura
   const size = WORLD_LIMIT * 2 + 24;
-  const segs = 176;
+  const segs = 184;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -178,37 +233,46 @@ export function buildTerrainAndProps(): WorldBuildResult {
     pos.setY(i, y);
 
     const isSanctuary = x > 16.5 && x < 55.0 && z > -50.0 && z < -11.0 && y > 1.5;
-    const isVillage = x < -22.0 && z > 20.0 && y > 0.9;
+    const isCity = x >= -21.0 && x <= 9.0 && z >= 44.0 && z <= 72.0 && y > 0.6;
+    const isVillage = x < -31.0 && z > 20.0 && y > 0.9;
+    const isSakura = Math.hypot(x - SAKURA_GROVE_POS.x, z - SAKURA_GROVE_POS.z) < 15.0;
     const isShogun = Math.hypot(x - 58, z - 56) < 15.5 && y > 1.5;
     const isCliff = y > 3.2;
     const isShore = y >= -0.04 && y < 0.28;
     const isLakeBed = y < -0.04;
 
     const distToEastRoad = Math.abs(z + 8 - (x - 4) * 0.25);
-    const onRoad = x > 2 && x < 42 && distToEastRoad < 2.8 && !isLakeBed && !isCliff;
+    const onEastRoad = x > 2 && x < 42 && distToEastRoad < 2.6 && !isLakeBed && !isCliff;
+    const onSouthRoad = z > 22 && z < 46 && Math.abs(x + 6) < 2.6 && !isLakeBed;
+    const onSakuraRoad = x > -46 && x < -18 && Math.abs(z + 4) < 2.3 && !isLakeBed;
 
     const micro = Math.sin(x * 0.95) * Math.cos(z * 0.85) * 0.04;
 
     if (isCliff) {
-      col.setRGB(0.20 + micro, 0.25 + micro, 0.31 + micro);
+      col.setRGB(0.22 + micro, 0.26 + micro, 0.33 + micro);
     } else if (isSanctuary) {
       const tile = ((Math.floor(x * 0.9) + Math.floor(z * 0.9)) & 1) * 0.045;
-      col.setRGB(0.24 + tile, 0.27 + tile, 0.34 + tile);
+      col.setRGB(0.24 + tile, 0.28 + tile, 0.35 + tile);
+    } else if (isCity) {
+      const cobble = ((Math.floor(x * 0.8) + Math.floor(z * 0.8)) & 1) * 0.05;
+      col.setRGB(0.25 + cobble, 0.26 + cobble, 0.31 + cobble);
     } else if (isShogun) {
       const crack = Math.sin(x * 1.6) * Math.sin(z * 1.6) > 0.82 ? 0.16 : 0;
-      col.setRGB(0.20 + crack, 0.18 + micro, 0.24 + micro);
-    } else if (onRoad) {
-      col.setRGB(0.26 + micro, 0.25 + micro, 0.24 + micro);
+      col.setRGB(0.22 + crack, 0.19 + micro, 0.25 + micro);
+    } else if (onEastRoad || onSouthRoad || onSakuraRoad) {
+      col.setRGB(0.28 + micro, 0.27 + micro, 0.25 + micro);
+    } else if (isSakura) {
+      col.setRGB(0.22 + micro, 0.32 + micro, 0.21 + micro);
     } else if (isVillage) {
-      col.setRGB(0.17 + micro, 0.28 + micro, 0.18 + micro);
+      col.setRGB(0.18 + micro, 0.30 + micro, 0.19 + micro);
     } else if (isLakeBed) {
       col.setRGB(0.06, 0.10, 0.14);
     } else if (isShore) {
-      col.setRGB(0.18 + micro, 0.26 + micro, 0.23 + micro);
+      col.setRGB(0.19 + micro, 0.28 + micro, 0.24 + micro);
     } else if (x > 14 && z > 2) {
-      col.setRGB(0.16 + micro, 0.25 + micro, 0.19 + micro);
+      col.setRGB(0.17 + micro, 0.27 + micro, 0.20 + micro);
     } else {
-      col.setRGB(0.13 + micro, 0.30 + micro, 0.16 + micro);
+      col.setRGB(0.14 + micro, 0.32 + micro, 0.17 + micro);
     }
 
     colors[i * 3] = col.r;
@@ -276,9 +340,7 @@ export function buildTerrainAndProps(): WorldBuildResult {
       }
     }
   }
-  const bridgeLight = new THREE.PointLight(0xffbe5c, 9.0, 16, 1.5);
-  bridgeLight.position.set(-9.0, 3.2, 5.0);
-  bridgeGroup.add(bridgeLight);
+  lightAnchors.push({ x: -9.0, y: 3.2, z: 5.0, color: 0xffbe5c, intensity: 11, distance: 18, phase: 0.4 });
   group.add(bridgeGroup);
 
   // Cypress Lantern Islet Shrine Lantern & Weeping Tree at (-18, 8)
@@ -290,7 +352,7 @@ export function buildTerrainAndProps(): WorldBuildResult {
   group.add(isleLantern);
   obstacles.push({ x: -16.2, z: 6.8, radius: 0.7 });
 
-  // === 2. WOODEN FISHING DOCK & MOORED ROWBOAT (South Lake Bank) ===
+  // === 2. WOODEN FISHING DOCK & MOORED ROWBOAT ===
   const dockGroup = new THREE.Group();
   dockGroup.position.set(-6.0, 0.32, 19.5);
   const deck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.25, 8.5), woodMat);
@@ -321,7 +383,7 @@ export function buildTerrainAndProps(): WorldBuildResult {
   dockGroup.add(boat);
   group.add(dockGroup);
 
-  // === 3. CRAGGY STRATIFIED RIVER BOULDERS (zero smooth black eggs!) + LILY PADS ===
+  // === 3. CRAGGY STRATIFIED RIVER BOULDERS (Lake + Western & Eastern Streams) ===
   const submergedMat = new THREE.MeshStandardMaterial({
     color: 0x7b96a6,
     vertexColors: true,
@@ -337,7 +399,6 @@ export function buildTerrainAndProps(): WorldBuildResult {
     metalness: 0.12,
   });
 
-  // Naturally scaled craggy granite rocks (x, z, scaleXZ, scaleYRatio)
   const riverStones: [number, number, number, number][] = [
     [-3.5, 4.2, 1.05, 0.62],
     [-8.2, 10.6, 1.28, 0.70],
@@ -348,10 +409,10 @@ export function buildTerrainAndProps(): WorldBuildResult {
     [-26.5, -22.5, 1.48, 0.92],
     [-11.8, -24.2, 1.22, 0.78],
     [7.5, -4.5, 1.05, 0.72],
-    [-26.0, 12.0, 1.32, 0.66],
-    [-15.5, 16.5, 1.10, 0.60],
-    [0.5, -11.0, 0.98, 0.68],
-    [-18.5, -19.5, 0.94, 0.65],
+    [-26.0, 14.0, 1.28, 0.68],
+    [-25.5, 26.5, 1.15, 0.64],
+    [16.5, 19.5, 1.12, 0.66],
+    [22.5, 31.5, 1.22, 0.70],
     [-21.2, -5.2, 1.15, 0.64],
   ];
 
@@ -374,7 +435,33 @@ export function buildTerrainAndProps(): WorldBuildResult {
     }
   });
 
-  // === 3B. MOONLIT CAVE GROTTO (Stratified Jagged Cliff Cavern & Deep Recessed Hollow) ===
+  // 46 Additional Scattered Craggy Landscape & Riverbank Boulders (just 2 InstancedMesh draw calls!)
+  const landRockSpecs: ScatteredRockSpec[] = [];
+  for (let i = 0; i < 65; i++) {
+    const ang = i * 2.39996;
+    const rad = 18 + (i / 65) * 58;
+    const rx = Math.cos(ang) * rad;
+    const rz = Math.sin(ang) * rad;
+    const ry = getTerrainHeight(rx, rz);
+    if (ry < 0.05 || ry > 2.8) continue;
+    // Skip paved city/sanctuary plazas & village paths
+    if (rx > 16 && rx < 56 && rz > -52 && rz < -10) continue;
+    if (rx >= -21 && rx <= 9 && rz >= 44 && rz <= 72) continue;
+    const sc = 0.75 + (i % 5) * 0.24;
+    landRockSpecs.push({
+      x: rx,
+      y: ry - 0.08,
+      z: rz,
+      sx: sc,
+      sy: sc * (0.58 + (i % 3) * 0.14),
+      sz: sc * (0.85 + (i % 4) * 0.1),
+      ry: i * 1.07,
+    });
+    if (landRockSpecs.length >= 46) break;
+  }
+  group.add(createScatteredRocksMesh(landRockSpecs));
+
+  // === 3B. MOONLIT CAVE GROTTO ===
   const caveGroup = new THREE.Group();
   const cvX = MOONLIT_CAVE_POS.x;
   const cvZ = MOONLIT_CAVE_POS.z;
@@ -408,7 +495,6 @@ export function buildTerrainAndProps(): WorldBuildResult {
     }
   });
 
-  // Recessed deep dark cavern hollow (no flat bright cyan plane!)
   const cavernInterior = new THREE.Mesh(
     new THREE.SphereGeometry(2.45, 12, 10),
     new THREE.MeshBasicMaterial({ color: 0x05080f, side: THREE.BackSide })
@@ -430,9 +516,7 @@ export function buildTerrainAndProps(): WorldBuildResult {
   caveMistFloor.position.set(0, 0.14, 2.5);
   caveGroup.add(caveMistFloor);
 
-  const caveLight = new THREE.PointLight(0x8cb8ef, 10.0, 18, 1.45);
-  caveLight.position.set(0, 2.6, 1.6);
-  caveGroup.add(caveLight);
+  lightAnchors.push({ x: cvX, y: cvY + 2.6, z: cvZ + 1.6, color: 0x8cb8ef, intensity: 11, distance: 18, phase: 1.2 });
   group.add(caveGroup);
 
   // Floating emerald lily pad clusters on Mirror Lake
@@ -466,70 +550,107 @@ export function buildTerrainAndProps(): WorldBuildResult {
     }
   }
 
-  // === 4. GNARLED WIND-ANIMATED FOREST GROVES ===
-  const treePlacements: [number, number, number, 'pine' | 'sage' | 'willow' | 'autumn'][] = [
-    // Shoreline Autumn Reflection Trees framing Mirror Lake outside immediate spawn camera view
+  // === 4. LUSH FULL-MAP WIND-ANIMATED FORESTS + SAKURA BLOSSOM GROVE ===
+  const treePlacements: [number, number, number, 'pine' | 'sage' | 'willow' | 'autumn' | 'sakura'][] = [
+    // Shoreline Autumn Reflection Trees around Mirror Lake
     [4.5, -2.5, 1.35, 'autumn'],
     [6.8, 6.2, 1.4, 'autumn'],
     [-1.5, 15.5, 1.35, 'autumn'],
     [-25.0, 14.5, 1.4, 'autumn'],
     [-25.5, -5.5, 1.3, 'autumn'],
     [7.5, -12.0, 1.35, 'autumn'],
+
+    // SAKURA BLOSSOM GROVE (-48, -4) - 11 blooming cherry trees!
+    [-54, -10, 1.42, 'sakura'],
+    [-42, -11, 1.38, 'sakura'],
+    [-56, 2, 1.45, 'sakura'],
+    [-40, 3, 1.32, 'sakura'],
+    [-48, -14, 1.40, 'sakura'],
+    [-58, -5, 1.35, 'sakura'],
+    [-38, -5, 1.28, 'sakura'],
+    [-50, 7, 1.42, 'sakura'],
+    [-43, 8, 1.30, 'sakura'],
+    // Sakura framing Crimson Torii Village & North City Gate
+    [-38, 22, 1.32, 'sakura'],
+    [-12, 42, 1.28, 'sakura'],
+
     // Northern meadow & waterfall rim
-    [-46, -12, 1.4, 'pine'],
-    [-48, 2, 1.35, 'sage'],
+    [-46, -20, 1.4, 'pine'],
+    [-56, -24, 1.45, 'sage'],
     [-44, 16, 1.3, 'willow'],
     [-10, -34, 1.4, 'sage'],
     [2, -32, 1.35, 'pine'],
     [10, -36, 1.45, 'sage'],
     [12, -26, 1.3, 'sage'],
     [4.5, -21, 1.25, 'willow'],
-    // Southern lake shore & bridge framing
-    [-28, 24, 1.4, 'willow'],
-    [-14, 26, 1.35, 'sage'],
-    [2, 26, 1.4, 'willow'],
-    [12, 24, 1.35, 'pine'],
-    [6, 36, 1.5, 'pine'],
-    [-12, 42, 1.45, 'sage'],
-    [-22, 46, 1.4, 'pine'],
-    // Cursed Pine Forest & Ruins perimeter
+
+    // Western & Eastern Riverbanks (willows & sage along flowing streams!)
+    [-31, 24, 1.35, 'willow'],
+    [-20, 22, 1.3, 'willow'],
+    [-18, 36, 1.32, 'willow'],
+    [-32, 48, 1.38, 'sage'],
+    [-29, 60, 1.42, 'pine'],
+    [-16, 26, 1.3, 'sage'],
+    [12, 22, 1.35, 'willow'],
+    [25, 14, 1.3, 'pine'],
+    [26, 32, 1.35, 'willow'],
+    [12, 44, 1.32, 'sage'],
+
+    // Filling formerly bare Southern, Eastern & Northern Hillsides
+    [-68, -28, 1.5, 'pine'],
+    [-68, -10, 1.45, 'pine'],
+    [-68, 10, 1.48, 'sage'],
+    [-68, 24, 1.5, 'pine'],
+    [-68, 42, 1.45, 'pine'],
+    [-66, 58, 1.5, 'pine'],
+    [-56, 66, 1.52, 'pine'],
+    [-42, 64, 1.42, 'sage'],
+    [-30, 70, 1.48, 'pine'],
+    [-14, 76, 1.38, 'pine'],
+    [6, 76, 1.42, 'sage'],
+    [22, 68, 1.45, 'pine'],
+    [32, 54, 1.42, 'sage'],
+    [34, 70, 1.5, 'pine'],
+
+    // Cursed Pine Forest, Ruins & Shogun Ridge
     [18, 8, 1.3, 'pine'],
-    [22, 28, 1.4, 'pine'],
-    [16, 40, 1.45, 'sage'],
-    [28, 44, 1.4, 'pine'],
+    [20, 40, 1.45, 'sage'],
     [42, 42, 1.35, 'pine'],
     [54, 28, 1.45, 'pine'],
     [58, 12, 1.4, 'sage'],
     [64, -4, 1.5, 'pine'],
     [56, -8, 1.3, 'pine'],
+    [66, -24, 1.52, 'pine'],
+    [66, -42, 1.48, 'sage'],
+    [52, -56, 1.45, 'pine'],
+    [28, -58, 1.48, 'sage'],
+    [8, -56, 1.5, 'pine'],
     [68, 24, 1.5, 'pine'],
     [68, 40, 1.45, 'pine'],
-    [44, 68, 1.5, 'pine'],
+    [44, 72, 1.5, 'pine'],
     [72, 62, 1.5, 'sage'],
-    // Outer western hillside around Torii Village
-    [-68, 24, 1.5, 'pine'],
-    [-68, 42, 1.45, 'sage'],
-    [-58, 60, 1.5, 'pine'],
-    [-38, 62, 1.4, 'sage'],
   ];
 
   for (const [tx, tz, sc, kind] of treePlacements) {
     const ty = getTerrainHeight(tx, tz);
     if (ty < 0.08) continue;
     treeSystem.addTree(tx, ty, tz, sc, kind);
-    obstacles.push({ x: tx, z: tz, radius: 0.95 * sc });
+    obstacles.push({ x: tx, z: tz, radius: 0.92 * sc });
   }
 
-  // Roadside glowing stone lanterns
+  // Roadside glowing stone lanterns connecting all zones
   const roadLanterns: [number, number][] = [
     [6, -7],
     [12, -12],
     [18, -14],
     [12, 2],
-    [20, 8],
-    [28, 14],
-    [44, 38],
-    [50, 46],
+    [14, 16],
+    [26, 20],
+    [-6, 28],
+    [-6, 36],
+    [-6, 42],
+    [-22, -4],
+    [-32, -4],
     [-22, 22],
   ];
   for (const [lx, lz] of roadLanterns) {
@@ -538,7 +659,7 @@ export function buildTerrainAndProps(): WorldBuildResult {
     const l = createStoneLantern(stoneMat, lanternGlowMat);
     l.position.set(lx, ly, lz);
     group.add(l);
-    obstacles.push({ x: lx, z: lz, radius: 0.6 });
+    obstacles.push({ x: lx, z: lz, radius: 0.55 });
   }
 
   // Waterfall backstop cliff collision
@@ -546,7 +667,7 @@ export function buildTerrainAndProps(): WorldBuildResult {
     obstacles.push({ x, z: -38.5, radius: 3.0 });
   }
 
-  return { group, obstacles, treeSystem, riverBoulders };
+  return { group, obstacles, treeSystem, riverBoulders, lightAnchors };
 }
 
 export function createStoneLantern(

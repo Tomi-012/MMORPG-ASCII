@@ -23,14 +23,14 @@ export class WaterReflectionSystem {
   private rippleCursor = 0;
 
   constructor(size = 195) {
-    this.reflectionRT = new THREE.WebGLRenderTarget(1024, 640, {
+    this.reflectionRT = new THREE.WebGLRenderTarget(640, 400, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
       depthBuffer: true,
     });
 
-    this.reflectCamera = new THREE.PerspectiveCamera(30, 1, 0.5, 290);
+    this.reflectCamera = new THREE.PerspectiveCamera(32, 1, 0.5, 290);
     this.clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.14);
 
     this.ripples = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -999, 0));
@@ -188,9 +188,14 @@ export class WaterReflectionSystem {
           float cloudVal = fbm(p * 0.11 + vec2(uTime * 0.075, -uTime * 0.022));
           float cloudBand = smoothstep(0.54, 0.78, cloudVal) * exp(-length(p - vec2(-12.0, 2.0)) * 0.042);
 
-          // Channel-confined streaming white river current filaments
+          // Channel-confined streaming white river current filaments (Main Gorge + West/East Streams)
           float channelDist = abs((p.x + 25.0) * 0.72 - (p.y + 30.0) * 0.42);
-          float inChannel = smoothstep(22.0, 2.0, channelDist) * smoothstep(22.0, -34.0, p.y);
+          float inMainChannel = smoothstep(22.0, 2.0, channelDist) * smoothstep(22.0, -34.0, p.y);
+          float wStreamX = -26.0 + sin(max(0.0, p.y - 14.0) * 0.14) * 3.6;
+          float inWestStream = smoothstep(5.2, 0.8, abs(p.x - wStreamX)) * smoothstep(8.0, 20.0, p.y);
+          float eStreamX = 6.0 + max(0.0, p.y - 10.0) * 0.46 + sin(max(0.0, p.y - 10.0) * 0.14) * 3.0 + smoothstep(14.0, 26.0, p.y) * 6.0;
+          float inEastStream = smoothstep(5.4, 0.8, abs(p.x - eStreamX)) * smoothstep(6.0, 18.0, p.y);
+          float inChannel = clamp(inMainChannel + inWestStream + inEastStream, 0.0, 1.0);
           float ribbon = smoothstep(0.55, 0.79, flowVal * 0.62 + fineFlow * 0.38);
           float thinSpark = smoothstep(0.64, 0.86, fineFlow) * smoothstep(0.35, 0.90, abs(advWaveA));
           float currentStreaks = (ribbon * 0.75 + thinSpark * 0.55) * (0.14 + inChannel * 0.82);
@@ -273,7 +278,8 @@ export class WaterReflectionSystem {
     mainCamera: THREE.PerspectiveCamera,
     cameraTarget: THREE.Vector3,
     time: number,
-    reflectionEnabled: boolean
+    reflectionEnabled: boolean,
+    hiddenDuringReflection: THREE.Object3D[] = []
   ): void {
     this.material.uniforms.uTime.value = time;
     this.material.uniforms.uReflectionEnabled.value = reflectionEnabled ? 1.0 : 0.0;
@@ -305,6 +311,11 @@ export class WaterReflectionSystem {
     this.material.uniforms.uReflectVP.value.copy(vp);
 
     const prevVisible = this.mesh.visible;
+    const prevHiddenStates = hiddenDuringReflection.map((obj) => obj.visible);
+    hiddenDuringReflection.forEach((obj) => {
+      obj.visible = false;
+    });
+
     const prevClip = renderer.clippingPlanes;
     this.mesh.visible = false;
     renderer.clippingPlanes = [this.clipPlane];
@@ -315,6 +326,9 @@ export class WaterReflectionSystem {
 
     renderer.clippingPlanes = prevClip;
     this.mesh.visible = prevVisible;
+    hiddenDuringReflection.forEach((obj, i) => {
+      obj.visible = prevHiddenStates[i];
+    });
   }
 
   public dispose(): void {

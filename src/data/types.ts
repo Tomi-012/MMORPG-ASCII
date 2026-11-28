@@ -202,8 +202,19 @@ export interface VisualSettings {
   colorMode: ColorMode;
   reflectionEnabled: boolean;
   bloomIntensity: number;
+  brightness: number;
   soundEnabled: boolean;
   cameraZoom: number;
+}
+
+export interface WorldLightAnchor {
+  x: number;
+  y: number;
+  z: number;
+  color: number;
+  intensity: number;
+  distance: number;
+  phase?: number;
 }
 
 export interface TargetSnapshot {

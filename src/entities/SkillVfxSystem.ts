@@ -5,7 +5,9 @@ interface ActiveVfx {
   group: THREE.Group;
   age: number;
   duration: number;
-  light?: THREE.PointLight;
+  lightPos: THREE.Vector3;
+  lightColor: number;
+  lightIntensity: number;
   onUpdate: (dt: number, progress: number) => void;
 }
 
@@ -17,16 +19,17 @@ interface BurstParticle {
 
 /**
  * Dramatic multi-stage 3D combat & MMORPG Skill VFX System.
- * Every skill combines volumetric slash ribbons, rotating ground rune rings,
- * multi-particle bursts (embers, sakura petals, lightning forks, steel shards),
- * and high-intensity PointLights that illuminate terrain and reflect in the Mirror Lake.
+ * Uses one pre-allocated pooled PointLight so spawning slashes or spells
+ * NEVER triggers WebGL shader recompilation freezes or frame stutters.
  */
 export class SkillVfxSystem {
   public root: THREE.Group;
+  private vfxLight: THREE.PointLight;
   private effects: ActiveVfx[] = [];
 
-  constructor() {
+  constructor(vfxLight: THREE.PointLight) {
     this.root = new THREE.Group();
+    this.vfxLight = vfxLight;
   }
 
   public spawnBasicSlash(origin: THREE.Vector3, yaw: number, colorHex: number, heavy = false): void {
@@ -63,7 +66,6 @@ export class SkillVfxSystem {
     arcCore.position.y = 0.05;
     g.add(arcCore);
 
-    // Impact sparks along the arc
     const sparks: BurstParticle[] = [];
     const sGeo = new THREE.BoxGeometry(0.18, 0.18, 0.48);
     for (let i = 0; i < 10; i++) {
@@ -78,16 +80,14 @@ export class SkillVfxSystem {
       });
     }
 
-    const light = new THREE.PointLight(colorHex, 16, 12, 1.7);
-    light.position.set(0, 0.8, 1.6);
-    g.add(light);
-
-    this.root.add(g);
-    this.effects.push({
+    const forwardOffset = new THREE.Vector3(Math.sin(yaw) * 1.6, 0.8, Math.cos(yaw) * 1.6);
+    const entry: ActiveVfx = {
       group: g,
       age: 0,
       duration: 0.34,
-      light,
+      lightPos: origin.clone().add(new THREE.Vector3(0, 1.5, 0)).add(forwardOffset),
+      lightColor: colorHex,
+      lightIntensity: 14,
       onUpdate: (dt, p) => {
         arcOuter.rotation.z = Math.PI * 0.1 + p * Math.PI * 0.95;
         arcCore.rotation.z = arcOuter.rotation.z;
@@ -95,7 +95,7 @@ export class SkillVfxSystem {
         arcCore.scale.setScalar(0.78 + p * 0.48);
         matOuter.opacity = 1.0 - p;
         matCore.opacity = 1.0 - p * 1.1;
-        light.intensity = 16 * (1 - p);
+        entry.lightIntensity = 14 * (1 - p);
         for (const sp of sparks) {
           sp.mesh.position.addScaledVector(sp.vel, dt);
           sp.mesh.rotation.x += sp.spin.x * dt;
@@ -103,7 +103,10 @@ export class SkillVfxSystem {
           sp.mesh.scale.setScalar(Math.max(0.01, 1 - p));
         }
       },
-    });
+    };
+
+    this.root.add(g);
+    this.effects.push(entry);
   }
 
   public spawnSkill(
@@ -114,7 +117,6 @@ export class SkillVfxSystem {
     colorHex: number
   ): void {
     const g = new THREE.Group();
-    const light = new THREE.PointLight(colorHex, 34, 24, 1.45);
 
     if (type === 'iaidoDash' || type === 'aegisCharge' || type === 'sovereignLance') {
       g.position.copy(origin);
@@ -143,7 +145,6 @@ export class SkillVfxSystem {
       coreBeam.position.set(0, 1.46, len * 0.52);
       g.add(coreBeam);
 
-      // 3 Afterimage Phantom Silhouettes trailing behind the dash!
       const ghosts: THREE.Mesh[] = [];
       for (let i = 0; i < 3; i++) {
         const ghost = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 2.3, 8), mat.clone());
@@ -152,7 +153,6 @@ export class SkillVfxSystem {
         ghosts.push(ghost);
       }
 
-      // 4 Kinetic Shockwave Rings + Speed Streaks
       const rings: THREE.Mesh[] = [];
       for (let i = 0; i < 4; i++) {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35 + i * 0.32, 0.14, 8, 22), mat.clone());
@@ -161,7 +161,6 @@ export class SkillVfxSystem {
         rings.push(ring);
       }
 
-      // Impact crescent at destination tip
       const endSlash = new THREE.Mesh(
         new THREE.RingGeometry(1.4, 4.4, 24, 1, -Math.PI * 0.55, Math.PI * 1.1),
         whiteMat
@@ -170,15 +169,18 @@ export class SkillVfxSystem {
       endSlash.position.set(0, 1.5, len);
       g.add(endSlash);
 
-      light.position.set(0, 2.4, len * 0.7);
-      g.add(light);
-      this.root.add(g);
+      const lightPos = origin
+        .clone()
+        .add(new THREE.Vector3(Math.sin(yaw) * len * 0.65, 2.4, Math.cos(yaw) * len * 0.65));
 
-      this.effects.push({
+      this.root.add(g);
+      const entry: ActiveVfx = {
         group: g,
         age: 0,
         duration: 0.78,
-        light,
+        lightPos,
+        lightColor: colorHex,
+        lightIntensity: 26,
         onUpdate: (_dt, p) => {
           mat.opacity = Math.max(0, 1.0 - p);
           whiteMat.opacity = Math.max(0, 1.0 - p * 1.15);
@@ -191,9 +193,10 @@ export class SkillVfxSystem {
             r.scale.setScalar(0.85 + p * (2.0 + idx * 0.4));
             (r.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - p * 1.1);
           });
-          light.intensity = 34 * (1 - p);
+          entry.lightIntensity = 26 * (1 - p);
         },
-      });
+      };
+      this.effects.push(entry);
       return;
     }
 
@@ -221,17 +224,15 @@ export class SkillVfxSystem {
       mid.position.y = 0.65;
       g.add(mid);
 
-      // Swirling tornado energy shell
       const funnel = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 1.8, 3.8, 16, 1, true), ringMat);
       funnel.position.y = 1.6;
       g.add(funnel);
 
-      // 56 swirling sakura petals / steel blades / crimson eclipse shards!
       const petals: { mesh: THREE.Mesh; angle: number; rad: number; h: number }[] = [];
       const pGeo = new THREE.BoxGeometry(0.42, 0.16, 0.36);
-      for (let i = 0; i < 56; i++) {
+      for (let i = 0; i < 42; i++) {
         const m = new THREE.Mesh(pGeo, i % 4 === 0 ? coreMat : ringMat);
-        const angle = (i / 56) * Math.PI * 2;
+        const angle = (i / 42) * Math.PI * 2;
         const rad = 1.2 + Math.random() * 4.8;
         const h = (Math.random() - 0.2) * 3.0;
         m.position.set(Math.cos(angle) * rad, h, Math.sin(angle) * rad);
@@ -239,15 +240,14 @@ export class SkillVfxSystem {
         petals.push({ mesh: m, angle, rad, h });
       }
 
-      light.position.y = 2.0;
-      g.add(light);
       this.root.add(g);
-
-      this.effects.push({
+      const entry: ActiveVfx = {
         group: g,
         age: 0,
         duration: 1.2,
-        light,
+        lightPos: origin.clone().add(new THREE.Vector3(0, 2.5, 0)),
+        lightColor: colorHex,
+        lightIntensity: 26,
         onUpdate: (dt, p) => {
           g.rotation.y += dt * 10.5;
           outer.scale.setScalar(0.55 + p * 0.95);
@@ -260,9 +260,10 @@ export class SkillVfxSystem {
           });
           ringMat.opacity = Math.max(0, 1.0 - p * p);
           coreMat.opacity = Math.max(0, 0.92 - p * 1.05);
-          light.intensity = 34 * (1 - p);
+          entry.lightIntensity = 26 * (1 - p);
         },
-      });
+      };
+      this.effects.push(entry);
       return;
     }
 
@@ -273,7 +274,6 @@ export class SkillVfxSystem {
       const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff0b8, transparent: true, opacity: 0.98 });
       const waveHead = new THREE.Group();
 
-      // Double-rank jagged Dragon Flame Crest (15 towering fire spikes + floating embers)
       for (let i = -4; i <= 4; i++) {
         const h = 3.8 - Math.abs(i) * 0.35;
         const pillar = new THREE.Mesh(
@@ -291,7 +291,7 @@ export class SkillVfxSystem {
 
       const embers: BurstParticle[] = [];
       const eGeo = new THREE.OctahedronGeometry(0.24, 0);
-      for (let e = 0; e < 24; e++) {
+      for (let e = 0; e < 20; e++) {
         const em = new THREE.Mesh(eGeo, e % 2 === 0 ? coreMat : mat);
         em.position.set((Math.random() - 0.5) * 5.2, 0.4 + Math.random() * 1.8, (Math.random() - 0.5) * 2.2);
         waveHead.add(em);
@@ -302,29 +302,32 @@ export class SkillVfxSystem {
         });
       }
 
-      light.position.set(0, 2.6, 0);
-      light.intensity = 40;
-      waveHead.add(light);
       g.add(waveHead);
       this.root.add(g);
 
-      this.effects.push({
+      const entry: ActiveVfx = {
         group: g,
         age: 0,
         duration: 1.0,
-        light,
+        lightPos: origin.clone().add(new THREE.Vector3(0, 2.6, 0)),
+        lightColor: colorHex,
+        lightIntensity: 30,
         onUpdate: (dt, p) => {
           waveHead.position.z = p * 12.5;
           waveHead.scale.set(1 + p * 0.65, 1.2 - p * 0.42, 1);
+          entry.lightPos
+            .copy(origin)
+            .add(new THREE.Vector3(Math.sin(yaw) * p * 12.5, 2.6, Math.cos(yaw) * p * 12.5));
           mat.opacity = 1 - p * 0.92;
           coreMat.opacity = 1 - p * 0.92;
-          light.intensity = 40 * (1 - p);
+          entry.lightIntensity = 30 * (1 - p);
           for (const em of embers) {
             em.mesh.position.addScaledVector(em.vel, dt);
             em.mesh.rotation.x += em.spin.x * dt;
           }
         },
-      });
+      };
+      this.effects.push(entry);
       return;
     }
 
@@ -335,7 +338,6 @@ export class SkillVfxSystem {
       const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0 });
 
       if (isThunder) {
-        // Main jagged sky-to-earth bolt + 3 branching electric forks!
         let lx = 0;
         let lz = 0;
         for (let seg = 0; seg < 8; seg++) {
@@ -356,7 +358,6 @@ export class SkillVfxSystem {
           lz = nz;
         }
       } else {
-        // Towering Sanctuary Judgement Pillar + 3 Rotating Halo Runes!
         const outerCol = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.4, 18, 16, 1, true), mat);
         outerCol.position.y = 9.0;
         g.add(outerCol);
@@ -376,11 +377,10 @@ export class SkillVfxSystem {
       groundRing.position.y = 0.26;
       g.add(groundRing);
 
-      // 28 outward shock sparks
       const sparks: BurstParticle[] = [];
       const sGeo = new THREE.BoxGeometry(0.24, 0.24, 0.65);
-      for (let i = 0; i < 28; i++) {
-        const a = (i / 28) * Math.PI * 2;
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
         const sp = new THREE.Mesh(sGeo, i % 2 === 0 ? coreMat : mat);
         sp.position.set(Math.cos(a) * 1.2, 0.5, Math.sin(a) * 1.2);
         sp.rotation.y = -a;
@@ -392,28 +392,27 @@ export class SkillVfxSystem {
         });
       }
 
-      light.position.y = 4.2;
-      light.intensity = 52;
-      g.add(light);
       this.root.add(g);
-
-      this.effects.push({
+      const entry: ActiveVfx = {
         group: g,
         age: 0,
         duration: 0.95,
-        light,
+        lightPos: targetPos.clone().add(new THREE.Vector3(0, 4.0, 0)),
+        lightColor: colorHex,
+        lightIntensity: 34,
         onUpdate: (dt, p) => {
           mat.opacity = Math.max(0, 1 - p * 1.05);
           coreMat.opacity = Math.max(0, 1 - p * 1.2);
           groundRing.scale.setScalar(0.65 + p * 0.9);
-          light.intensity = 52 * (1 - p);
+          entry.lightIntensity = 34 * (1 - p);
           for (const sp of sparks) {
             sp.mesh.position.addScaledVector(sp.vel, dt);
             sp.vel.y -= 9.5 * dt;
             sp.mesh.rotation.x += sp.spin.x * dt;
           }
         },
-      });
+      };
+      this.effects.push(entry);
       return;
     }
 
@@ -437,7 +436,6 @@ export class SkillVfxSystem {
       ringA.position.y = 0.25;
       g.add(ringA);
 
-      // Etched Hexagram Sacred Sigil inside the circle!
       const tri1 = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.2, 3), whiteMat);
       tri1.rotation.x = -Math.PI / 2;
       tri1.position.y = 0.28;
@@ -448,11 +446,10 @@ export class SkillVfxSystem {
       tri2.position.y = 0.29;
       g.add(tri2);
 
-      // 24 ascending spirit/holy motes
       const motes: THREE.Mesh[] = [];
       const mGeo = new THREE.OctahedronGeometry(0.22, 0);
-      for (let i = 0; i < 24; i++) {
-        const a = (i / 24) * Math.PI * 2;
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
         const r = 1.5 + (i % 4) * 0.95;
         const m = new THREE.Mesh(mGeo, i % 3 === 0 ? whiteMat : mat);
         m.position.set(Math.cos(a) * r, (i % 5) * 0.35, Math.sin(a) * r);
@@ -460,16 +457,16 @@ export class SkillVfxSystem {
         motes.push(m);
       }
 
-      const duration = type === 'consecrateRing' ? 3.5 : 1.3;
-      light.position.y = 2.4;
-      g.add(light);
+      const duration = type === 'consecrateRing' ? 3.5 : 1.1;
       this.root.add(g);
 
-      this.effects.push({
+      const entry: ActiveVfx = {
         group: g,
         age: 0,
         duration,
-        light,
+        lightPos: origin.clone().add(new THREE.Vector3(0, 2.4, 0)),
+        lightColor: colorHex,
+        lightIntensity: 20,
         onUpdate: (dt, p) => {
           ringA.rotation.z += dt * 1.6;
           tri1.rotation.z -= dt * 2.1;
@@ -483,9 +480,10 @@ export class SkillVfxSystem {
           });
           mat.opacity = p > 0.75 ? (1 - p) * 4.0 : 0.94;
           whiteMat.opacity = mat.opacity * 0.85;
-          light.intensity = 28 * (1 - p * 0.65);
+          entry.lightIntensity = 20 * (1 - p * 0.65);
         },
-      });
+      };
+      this.effects.push(entry);
       return;
     }
 
@@ -520,15 +518,14 @@ export class SkillVfxSystem {
     innerSweep.position.y = 0.08;
     g.add(innerSweep);
 
-    light.position.set(0, 1.8, 3.0);
-    g.add(light);
     this.root.add(g);
-
-    this.effects.push({
+    const entry: ActiveVfx = {
       group: g,
       age: 0,
       duration: 0.55,
-      light,
+      lightPos: origin.clone().add(new THREE.Vector3(Math.sin(yaw) * 3.0, 1.8, Math.cos(yaw) * 3.0)),
+      lightColor: colorHex,
+      lightIntensity: 24,
       onUpdate: (_dt, p) => {
         sweep.rotation.z = Math.PI * 0.1 + p * Math.PI * 0.85;
         innerSweep.rotation.z = sweep.rotation.z;
@@ -536,12 +533,29 @@ export class SkillVfxSystem {
         innerSweep.scale.setScalar(0.82 + p * 0.55);
         mat.opacity = 1.0 - p;
         coreMat.opacity = 1.0 - p * 1.1;
-        light.intensity = 32 * (1 - p);
+        entry.lightIntensity = 24 * (1 - p);
       },
+    };
+    this.effects.push(entry);
+  }
+
+  private disposeGroupResources(group: THREE.Group): void {
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry) geos.add(obj.geometry);
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => mats.add(m));
+        else if (obj.material) mats.add(obj.material);
+      }
     });
+    geos.forEach((g) => g.dispose());
+    mats.forEach((m) => m.dispose());
   }
 
   public update(dt: number): void {
+    let bestLight: ActiveVfx | null = null;
+
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const fx = this.effects[i];
       fx.age += dt;
@@ -549,8 +563,19 @@ export class SkillVfxSystem {
       fx.onUpdate(dt, p);
       if (fx.age >= fx.duration) {
         this.root.remove(fx.group);
+        this.disposeGroupResources(fx.group);
         this.effects.splice(i, 1);
+      } else if (!bestLight || fx.lightIntensity > bestLight.lightIntensity) {
+        bestLight = fx;
       }
+    }
+
+    if (bestLight && bestLight.lightIntensity > 0.1) {
+      this.vfxLight.position.copy(bestLight.lightPos);
+      this.vfxLight.color.setHex(bestLight.lightColor);
+      this.vfxLight.intensity = bestLight.lightIntensity;
+    } else {
+      this.vfxLight.intensity = 0;
     }
   }
 }

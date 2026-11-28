@@ -1,4 +1,4 @@
-import React, { useMemo, useSyncExternalStore } from 'react';
+import React, { memo, useMemo, useSyncExternalStore } from 'react';
 import { CLASS_ORDER, CLASS_PRESETS } from '../data/classes';
 import { SKILLS_CATALOG } from '../data/skills';
 import { GameEngine, ZoneWaypointId } from '../engine/GameEngine';
@@ -18,34 +18,44 @@ function renderAsciiBar(current: number, max: number, width = 14): string {
   return '█'.repeat(filled) + '░'.repeat(width - filled);
 }
 
-export const HudOverlay: React.FC<HudOverlayProps> = ({
-  engineRef,
-  onOpenBackpack,
-  onOpenSkillBook,
-  onOpenSettings,
-}) => {
-  const state = useSyncExternalStore(gameStore.subscribe, gameStore.getSnapshot);
+interface MinimapPanelProps {
+  zoneName: string;
+  inWater: boolean;
+  onWarp: (zone: ZoneWaypointId) => void;
+}
+
+/**
+ * Isolated memoized minimap subscriber so high-frequency 20Hz entity position updates
+ * never force the main HUD buttons or class switcher to re-render.
+ */
+const AsciiMinimapPanel: React.FC<MinimapPanelProps> = memo(({ zoneName, inWater, onWarp }) => {
   const overlay = useSyncExternalStore(gameStore.subscribeOverlay, gameStore.getOverlay);
 
-  const preset = CLASS_PRESETS[state.activeClass];
-  const activeSkills = state.skillBarByClass[state.activeClass];
-
-  // Expanded 23x13 ASCII Minimap displaying all 6 seamless zones!
   const minimapAscii = useMemo(() => {
-    const cols = 23;
-    const rows = 13;
+    const cols = 25;
+    const rows = 15;
     const grid: string[][] = Array.from({ length: rows }, (_, r) =>
       Array.from({ length: cols }, (_, c) => {
         const wx = ((c / (cols - 1)) * 2 - 1) * WORLD_LIMIT;
         const wz = ((r / (rows - 1)) * 2 - 1) * WORLD_LIMIT;
         if (wx < -12 && wz < -28) return '#'; // Twin Waterfall cliffs
         if (Math.hypot(wx + 4, wz + 24.5) < 8) return 'C'; // Moonlit Cave
-        if (Math.hypot(wx - 14, wz - 31) < 9) return 'W'; // Spider Woods
-        if (wx > 16 && wx < 56 && wz > -52 && wz < -12) return '+'; // Sanctuary complex
-        if (wx < -24 && wz > 20) return 'T'; // Crimson Torii Village & Pagoda
+        if (Math.hypot(wx + 48, wz + 4) < 12) return '*'; // Sakura Blossom Grove
+        if (wx > 16 && wx < 56 && wz > -52 && wz < -12) return '+'; // Obsidian Sanctuary
+        if (wx < -28 && wz > 20 && wz < 58) return 'T'; // Crimson Torii Village
+        if (Math.hypot(wx + 6, wz - 58) < 16) return 'M'; // Ironvale Walled City
         if (Math.hypot(wx - 58, wz - 56) < 16) return 'X'; // Shogun Boss Sanctum
+        if (Math.hypot(wx - 38, wz - 20) < 12) return '!'; // Castle Ruins
+        if (Math.hypot(wx - 14, wz - 31) < 9) return 'W'; // Spider Woods
+
+        // Connected winding rivers draining Mirror Lake
+        const westStreamX = -26 + Math.sin(Math.max(0, wz - 14) * 0.14) * 3.6;
+        if (wz >= 12 && wz <= 78 && Math.abs(wx - westStreamX) < 3.6) return '~';
+        const eastStreamX = 8 + Math.max(0, wz - 10) * 0.36 + Math.sin(Math.max(0, wz - 10) * 0.12) * 3.2;
+        if (wz >= 8 && wz <= 78 && Math.abs(wx - eastStreamX) < 3.8) return '~';
+
         const lakeD = Math.hypot((wx + 12) / 23, (wz - 2) / 21);
-        if (lakeD < 0.96) return '~'; // Mirror Lake
+        if (lakeD < 0.96) return '~';
         return '.';
       })
     );
@@ -60,8 +70,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
     for (const ent of overlay.minimapEntities) {
       if (ent.kind === 'shrine') plot(ent.x, ent.z, 'S');
-      else if (ent.kind === 'loot') plot(ent.x, ent.z, '*');
-      else if (ent.kind === 'enemy') plot(ent.x, ent.z, '!');
+      else if (ent.kind === 'loot') plot(ent.x, ent.z, '$');
+      else if (ent.kind === 'enemy') plot(ent.x, ent.z, 'e');
       else if (ent.kind === 'boss') plot(ent.x, ent.z, 'B');
       else if (ent.kind === 'horse') plot(ent.x, ent.z, 'H');
     }
@@ -71,11 +81,70 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
     return grid.map((row) => row.join('')).join('\n');
   }, [overlay.minimapEntities]);
 
+  return (
+    <section className="ascii-panel minimap-box" style={{ width: 238 }} aria-label="Peta Zona ASCII">
+      <div className="char-plate-title" style={{ marginBottom: 0 }}>
+        <span style={{ fontSize: 11, fontWeight: 600 }}>{zoneName}</span>
+        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+          {inWater ? 'AIR' : 'DARAT'}
+        </span>
+      </div>
+      <pre className="minimap-grid" aria-label="Peta mini posisi karakter dan kuda">
+        {minimapAscii}
+      </pre>
+      <div className="minimap-warps">
+        <button type="button" className="ascii-btn" onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); onWarp('waterfall'); }}>
+          # Air Terjun
+        </button>
+        <button type="button" className="ascii-btn" onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); onWarp('lake'); }}>
+          ~ Danau
+        </button>
+        <button type="button" className="ascii-btn" onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); onWarp('sakura'); }}>
+          * Sakura
+        </button>
+        <button type="button" className="ascii-btn" onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); onWarp('village'); }}>
+          T Desa Torii
+        </button>
+        <button type="button" className="ascii-btn" onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); onWarp('city'); }}>
+          M Kota Benteng
+        </button>
+        <button type="button" className="ascii-btn" onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); onWarp('sanctuary'); }}>
+          + Kuil Suci
+        </button>
+        <button type="button" className="ascii-btn" onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); onWarp('arena'); }}>
+          ! Reruntuhan
+        </button>
+        <button type="button" className="ascii-btn" onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); onWarp('cave'); }}>
+          C Gua Bulan
+        </button>
+        <button type="button" className="ascii-btn" onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); onWarp('spider'); }}>
+          W Laba-Laba
+        </button>
+        <button type="button" className="ascii-btn" onClick={(e) => { (e.currentTarget as HTMLButtonElement).blur(); onWarp('shogun'); }}>
+          X Boss Shogun
+        </button>
+      </div>
+    </section>
+  );
+});
+
+export const HudOverlay: React.FC<HudOverlayProps> = ({
+  engineRef,
+  onOpenBackpack,
+  onOpenSkillBook,
+  onOpenSettings,
+}) => {
+  const state = useSyncExternalStore(gameStore.subscribe, gameStore.getSnapshot);
+
+  const preset = CLASS_PRESETS[state.activeClass];
+  const activeSkills = state.skillBarByClass[state.activeClass];
+
   const handleWarp = (zone: ZoneWaypointId) => {
     engineRef.current?.teleportToZone(zone);
   };
 
-  const toggleSound = () => {
+  const toggleSound = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.currentTarget.blur();
     gameStore.updateSettings({ soundEnabled: !state.settings.soundEnabled });
   };
 
@@ -181,7 +250,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 key={cid}
                 type="button"
                 className={`ascii-btn${state.activeClass === cid ? ' ascii-btn--primary' : ''}`}
-                onClick={() => gameStore.switchClass(cid)}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  gameStore.switchClass(cid);
+                }}
                 title={`Pilih kelas ${CLASS_PRESETS[cid].name} (atau tekan [C] untuk berganti)`}
               >
                 {state.activeClass === cid ? `[C] ${CLASS_PRESETS[cid].name}` : CLASS_PRESETS[cid].name}
@@ -190,7 +262,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <button
               type="button"
               className={`ascii-btn${state.settings.cameraZoom < 0.58 ? ' ascii-btn--active' : ''}`}
-              onClick={() => engineRef.current?.toggleCloseUpView()}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                engineRef.current?.toggleCloseUpView();
+              }}
               title="Zoom dekat untuk melihat detail fisik & armor karakter [V]"
             >
               [V] {state.settings.cameraZoom < 0.58 ? 'Kamera Normal' : 'Zoom Detail'}
@@ -198,7 +273,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <button
               type="button"
               className="ascii-btn"
-              onClick={onOpenBackpack}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenBackpack();
+              }}
               title="Buka Backpack & Equipment 9 Slot [B]"
             >
               [B] Backpack ({state.backpack.length})
@@ -206,7 +284,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <button
               type="button"
               className="ascii-btn"
-              onClick={onOpenSkillBook}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenSkillBook();
+              }}
               title="Atur Equipment Skill Hotbar [K]"
             >
               [K] Skill Book
@@ -222,50 +303,21 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <button
               type="button"
               className="ascii-btn"
-              onClick={onOpenSettings}
-              title="Pengaturan ASCII & Kontrol [Esc]"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenSettings();
+              }}
+              title="Pengaturan ASCII, Kecerahan & Kontrol [Esc]"
             >
               [Esc] Menu
             </button>
           </div>
 
-          <section className="ascii-panel minimap-box" style={{ width: 224 }} aria-label="Peta Zona ASCII">
-            <div className="char-plate-title" style={{ marginBottom: 0 }}>
-              <span style={{ fontSize: 11, fontWeight: 600 }}>{state.zoneName}</span>
-              <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                {state.inWater ? 'AIR' : 'DARAT'}
-              </span>
-            </div>
-            <pre className="minimap-grid" aria-label="Peta mini posisi karakter dan kuda">
-              {minimapAscii}
-            </pre>
-            <div className="minimap-warps">
-              <button type="button" className="ascii-btn" onClick={() => handleWarp('waterfall')}>
-                # Air Terjun
-              </button>
-              <button type="button" className="ascii-btn" onClick={() => handleWarp('lake')}>
-                ~ Danau
-              </button>
-              <button type="button" className="ascii-btn" onClick={() => handleWarp('sanctuary')}>
-                + Kuil
-              </button>
-              <button type="button" className="ascii-btn" onClick={() => handleWarp('village')}>
-                T Desa Torii
-              </button>
-              <button type="button" className="ascii-btn" onClick={() => handleWarp('arena')}>
-                ! Reruntuhan
-              </button>
-              <button type="button" className="ascii-btn" onClick={() => handleWarp('shogun')}>
-                X Boss Shogun
-              </button>
-              <button type="button" className="ascii-btn" onClick={() => handleWarp('cave')}>
-                C Gua Bulan
-              </button>
-              <button type="button" className="ascii-btn" onClick={() => handleWarp('spider')}>
-                W Sarang Laba2
-              </button>
-            </div>
-          </section>
+          <AsciiMinimapPanel
+            zoneName={state.zoneName}
+            inWater={state.inWater}
+            onWarp={handleWarp}
+          />
         </div>
       </div>
 
@@ -338,7 +390,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   key={idx}
                   type="button"
                   className={`skill-slot-btn${cd > 0.05 ? ' skill-slot-btn--cooldown' : ''}`}
-                  onClick={() => (skill ? engineRef.current?.castSkillSlot(idx) : onOpenSkillBook())}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    if (skill) engineRef.current?.castSkillSlot(idx);
+                    else onOpenSkillBook();
+                  }}
                   title={
                     skill
                       ? `${skill.name} (${skill.mpCost} MP, CD ${skill.cooldown}s): ${skill.description}`
@@ -358,7 +414,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <button
               type="button"
               className={`skill-slot-btn${state.isMounted ? ' ascii-btn--active' : ''}`}
-              onClick={() => engineRef.current?.toggleMount()}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                engineRef.current?.toggleMount();
+              }}
               title="Naik / Turun Kuda Pendamping [F]"
             >
               <span className="skill-slot-key">[F]</span>
@@ -369,7 +428,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <button
               type="button"
               className="skill-slot-btn"
-              onClick={() => engineRef.current?.whistleHorse()}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                engineRef.current?.whistleHorse();
+              }}
               title="Panggil Kuda Pendamping [H]"
             >
               <span className="skill-slot-key">[H]</span>
@@ -380,7 +442,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <button
               type="button"
               className="skill-slot-btn"
-              onClick={() => engineRef.current?.performBasicAttack()}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                engineRef.current?.performBasicAttack();
+              }}
               title="Serangan Dasar [Spasi / Klik Kiri]"
             >
               <span className="skill-slot-key">[SPC]</span>

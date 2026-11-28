@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { WATER_LEVEL } from '../engine/WaterReflection';
-import { getTerrainHeight, MOONLIT_CAVE_POS, WORLD_LIMIT } from './WorldBuilder';
+import { getTerrainHeight, MOONLIT_CAVE_POS, SAKURA_GROVE_POS, WORLD_LIMIT } from './WorldBuilder';
 
 /**
- * 22,000 dense razor-thin instanced grass blades + 2,200 instanced meadow wildflowers
- * + 5 volumetric slanted moonlight shafts (References 1, 2, 4, 5, 6, 8) + 240 floating
- * dew sparks & fireflies, with interactive GPU grass bending around both hero and horse.
+ * 18,000 lush interactive instanced grass blades + 2,000 wildflowers (including Sakura grove blossoms)
+ * + 5 volumetric slanted moonlight shafts + 220 fireflies spanning all meadows, hillsides & riverbanks.
  */
 export class GrassField {
   public mesh: THREE.InstancedMesh;
@@ -17,9 +16,9 @@ export class GrassField {
   private beamMats: THREE.ShaderMaterial[] = [];
   private fireflyMat: THREE.ShaderMaterial;
 
-  constructor(bladeCount = 22000) {
-    // Razor-thin needle blade matching References 2, 4, 5, 8 dense micro-grass strokes
-    const bladeGeo = new THREE.PlaneGeometry(0.11, 1.05, 1, 3);
+  constructor(bladeCount = 18000) {
+    // Full lush needle blade reading vividly in ASCII while keeping fast FPS
+    const bladeGeo = new THREE.PlaneGeometry(0.13, 1.05, 1, 3);
     bladeGeo.translate(0, 0.525, 0);
 
     const pos = bladeGeo.attributes.position;
@@ -114,28 +113,34 @@ export class GrassField {
       let x: number;
       let z: number;
 
-      if (placed < bladeCount * 0.32) {
-        // Dense emerald meadow bank north of spawn & Moonlit Cave clearing (References 2 & 5!)
+      if (placed < bladeCount * 0.24) {
+        // Dense emerald meadow bank north of spawn & Moonlit Cave clearing
         x = -24 + Math.random() * 42;
         z = -31 + Math.random() * 23;
-      } else if (placed < bladeCount * 0.50) {
-        // Waterfall shore & cypress islet
-        x = -44 + Math.random() * 36;
+      } else if (placed < bladeCount * 0.40) {
+        // Sakura Blossom Grove & Waterfall meadow rim
+        x = -62 + Math.random() * 32;
         z = -20 + Math.random() * 34;
-      } else if (placed < bladeCount * 0.72) {
-        // Torii Village, Spider Lair & southern meadow (Reference 4!)
-        x = -60 + Math.random() * 88;
-        z = 14 + Math.random() * 48;
+      } else if (placed < bladeCount * 0.58) {
+        // Crimson Torii Village, Western Stream banks & Southern outer hills
+        x = -68 + Math.random() * 46;
+        z = 16 + Math.random() * 58;
+      } else if (placed < bladeCount * 0.76) {
+        // Eastern Riverbanks, Spider Woods, Ruined Castle & Shogun outskirts
+        x = 8 + Math.random() * 64;
+        z = 6 + Math.random() * 68;
       } else {
-        x = (Math.random() * 2 - 1) * (WORLD_LIMIT - 5);
-        z = (Math.random() * 2 - 1) * (WORLD_LIMIT - 5);
+        // Uniform full-map fill across every remaining meadow & ridge
+        x = (Math.random() * 2 - 1) * (WORLD_LIMIT - 4);
+        z = (Math.random() * 2 - 1) * (WORLD_LIMIT - 4);
       }
 
       const h = getTerrainHeight(x, z);
       const onSanctuary = x > 16.0 && x < 55.0 && z > -50.0 && z < -11.0 && h > 1.45;
+      const onCity = x >= -19.5 && x <= 7.5 && z >= 45.0 && z <= 71.0 && h > 0.65;
       const onShogun = Math.hypot(x - 58, z - 56) < 13.5;
       const inCavePool = Math.hypot(x - MOONLIT_CAVE_POS.x, z - (MOONLIT_CAVE_POS.z + 2.8)) < 3.6;
-      if (h < WATER_LEVEL + 0.05 || h > 2.75 || onSanctuary || onShogun || inCavePool) continue;
+      if (h < WATER_LEVEL + 0.05 || h > 2.95 || onSanctuary || onCity || onShogun || inCavePool) continue;
 
       dummy.position.set(x, h - 0.04, z);
       dummy.rotation.set(
@@ -209,24 +214,31 @@ export class GrassField {
       fAtt++;
       let fx: number;
       let fz: number;
-      const nearCave = fPlaced < 750;
+      const nearCave = fPlaced < 600;
+      const nearSakura = !nearCave && fPlaced < 1150;
       if (nearCave) {
-        // Dense white & lavender wildflower ring around Moonlit Cave Grotto (Reference 5!)
         const ang = Math.random() * Math.PI * 2;
         const rad = 3.2 + Math.random() * 14.0;
         fx = MOONLIT_CAVE_POS.x + Math.cos(ang) * rad;
         fz = MOONLIT_CAVE_POS.z + 4.0 + Math.sin(ang) * rad;
+      } else if (nearSakura) {
+        // Fallen pink/white Sakura blossom carpet in Sakura Grove!
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 3.2 + Math.random() * 14.5;
+        fx = SAKURA_GROVE_POS.x + Math.cos(ang) * rad;
+        fz = SAKURA_GROVE_POS.z + Math.sin(ang) * rad;
       } else {
-        fx = (Math.random() * 2 - 1) * (WORLD_LIMIT - 6);
-        fz = (Math.random() * 2 - 1) * (WORLD_LIMIT - 6);
+        fx = (Math.random() * 2 - 1) * (WORLD_LIMIT - 5);
+        fz = (Math.random() * 2 - 1) * (WORLD_LIMIT - 5);
       }
 
       const fy = getTerrainHeight(fx, fz);
       const onSanctuary = fx > 16.0 && fx < 55.0 && fz > -50.0 && fz < -11.0 && fy > 1.45;
+      const onCity = fx >= -19.5 && fx <= 7.5 && fz >= 45.0 && fz <= 71.0 && fy > 0.65;
       const onShogun = Math.hypot(fx - 58, fz - 56) < 13.5;
-      if (fy < WATER_LEVEL + 0.1 || fy > 2.5 || onSanctuary || onShogun) continue;
+      if (fy < WATER_LEVEL + 0.08 || fy > 2.65 || onSanctuary || onCity || onShogun) continue;
 
-      dummy.position.set(fx, fy + 0.42 + Math.random() * 0.3, fz);
+      dummy.position.set(fx, fy + (nearSakura ? 0.12 : 0.42 + Math.random() * 0.3), fz);
       dummy.rotation.set(0, Math.random() * Math.PI, 0);
       const sc = nearCave ? 0.9 + Math.random() * 0.7 : 0.75 + Math.random() * 0.6;
       dummy.scale.setScalar(sc);
@@ -234,15 +246,18 @@ export class GrassField {
       this.wildflowerMesh.setMatrixAt(fPlaced, dummy.matrix);
 
       const pick = Math.random();
-      if (nearCave) {
-        if (pick > 0.45) c.setRGB(0.88, 0.94, 1.0); // Glowing pale white stars
-        else c.setRGB(0.76, 0.56, 0.92); // Pale violet-lavender (Reference 5!)
+      if (nearSakura) {
+        if (pick > 0.4) c.setRGB(0.96, 0.64, 0.78);
+        else c.setRGB(0.99, 0.86, 0.92);
+      } else if (nearCave) {
+        if (pick > 0.45) c.setRGB(0.88, 0.94, 1.0);
+        else c.setRGB(0.76, 0.56, 0.92);
       } else if (pick > 0.65) {
-        c.setRGB(0.95, 0.88, 0.64); // Warm marigold/yellow specks (Ref 6, 8)
+        c.setRGB(0.95, 0.88, 0.64);
       } else if (pick > 0.32) {
-        c.setRGB(0.94, 0.48, 0.58); // Crimson-rose wildflower clusters (Ref 6, 8)
+        c.setRGB(0.94, 0.48, 0.58);
       } else {
-        c.setRGB(0.84, 0.92, 0.98); // Pale dew blossoms
+        c.setRGB(0.84, 0.92, 0.98);
       }
       fColors[fPlaced * 3] = c.r;
       fColors[fPlaced * 3 + 1] = c.g;

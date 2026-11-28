@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WorldLightAnchor } from '../data/types';
 import { WATER_LEVEL } from '../engine/WaterReflection';
 import { getRockVariant } from './OrganicNature';
 import { getWorldTextures } from './ProceduralTextures';
@@ -32,6 +33,7 @@ interface RiverStreakParticle {
  */
 export class WaterfallSystem {
   public group: THREE.Group;
+  public lightAnchors: WorldLightAnchor[] = [];
   private curtainMat: THREE.ShaderMaterial;
   private mistMat: THREE.ShaderMaterial;
   private dropMesh: THREE.InstancedMesh;
@@ -289,14 +291,11 @@ export class WaterfallSystem {
     }
     this.group.add(this.flowMesh);
 
-    // Balanced moonlight illumination over waterfall plunges without washing out surrounding grass
-    const wfLightA = new THREE.PointLight(0xc4ddf5, 14, 34, 1.35);
-    wfLightA.position.set(wx, 6.8, wz + 6.5);
-    this.group.add(wfLightA);
-
-    const wfLightB = new THREE.PointLight(0xa8cce8, 9, 24, 1.45);
-    wfLightB.position.set(sx, 5.5, sz + 5.0);
-    this.group.add(wfLightB);
+    // Light pool anchors over waterfall plunges (replaces static PointLights for shader speed)
+    this.lightAnchors.push(
+      { x: wx, y: 6.8, z: wz + 6.5, color: 0xc4ddf5, intensity: 15, distance: 34 },
+      { x: sx, y: 5.5, z: sz + 5.0, color: 0xa8cce8, intensity: 10, distance: 24 }
+    );
   }
 
   public update(
@@ -329,22 +328,43 @@ export class WaterfallSystem {
     }
     this.dropMesh.instanceMatrix.needsUpdate = true;
 
-    // Update 180 gliding river surface foam filaments along curving stream path
+    // Update 180 gliding river surface foam filaments along Mirror Lake + West/East Streams
     for (let i = 0; i < this.flowParticles.length; i++) {
       const fp = this.flowParticles[i];
       fp.progress = (fp.progress + fp.speed * dt) % 1.0;
       const t = fp.progress;
 
-      const startX = fp.branch === 1 ? -16.8 : -31.5;
-      const startZ = fp.branch === 1 ? -34.5 : -32.0;
-      const pz = THREE.MathUtils.lerp(startZ, 18.0, t);
-      const streamCenterX =
-        THREE.MathUtils.lerp(startX, -9.5, Math.pow(t, 0.85)) + Math.sin(t * Math.PI * 2.4) * 2.1;
-      const px = streamCenterX + fp.laneOffset * (0.45 + t * 0.75);
+      let px = 0;
+      let pz = 0;
+      let yaw = 0;
+      if (i >= 120) {
+        // West or East connected river channels draining Mirror Lake south!
+        const isWest = i % 2 === 0;
+        pz = THREE.MathUtils.lerp(12.0, 78.0, t);
+        if (isWest) {
+          px = -26.0 + Math.sin(Math.max(0, pz - 14.0) * 0.14) * 3.6 + fp.laneOffset * 0.35;
+          yaw = Math.cos(Math.max(0, pz - 14.0) * 0.14) * 0.45;
+        } else {
+          px =
+            6.0 +
+            Math.max(0, pz - 10.0) * 0.46 +
+            Math.sin(Math.max(0, pz - 10.0) * 0.14) * 3.0 +
+            Math.min(1, Math.max(0, (pz - 14.0) / 12.0)) * 6.0 +
+            fp.laneOffset * 0.35;
+          yaw = 0.44;
+        }
+      } else {
+        const startX = fp.branch === 1 ? -16.8 : -31.5;
+        const startZ = fp.branch === 1 ? -34.5 : -32.0;
+        pz = THREE.MathUtils.lerp(startZ, 18.0, t);
+        const streamCenterX =
+          THREE.MathUtils.lerp(startX, -9.5, Math.pow(t, 0.85)) + Math.sin(t * Math.PI * 2.4) * 2.1;
+        px = streamCenterX + fp.laneOffset * (0.45 + t * 0.75);
 
-      const tangentX = (-9.5 - startX) * 0.85 + Math.cos(t * Math.PI * 2.4) * 5.0;
-      const tangentZ = 18.0 - startZ;
-      const yaw = Math.atan2(tangentX, tangentZ);
+        const tangentX = (-9.5 - startX) * 0.85 + Math.cos(t * Math.PI * 2.4) * 5.0;
+        const tangentZ = 18.0 - startZ;
+        yaw = Math.atan2(tangentX, tangentZ);
+      }
 
       const fade = Math.sin(t * Math.PI);
       this.dummy.position.set(px, WATER_LEVEL + 0.032, pz);
