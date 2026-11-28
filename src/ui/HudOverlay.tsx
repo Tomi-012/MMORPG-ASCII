@@ -39,6 +39,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         const wx = ((c / (cols - 1)) * 2 - 1) * WORLD_LIMIT;
         const wz = ((r / (rows - 1)) * 2 - 1) * WORLD_LIMIT;
         if (wx < -12 && wz < -28) return '#'; // Twin Waterfall cliffs
+        if (Math.hypot(wx + 4, wz + 24.5) < 8) return 'C'; // Moonlit Cave
+        if (Math.hypot(wx - 14, wz - 31) < 9) return 'W'; // Spider Woods
         if (wx > 16 && wx < 56 && wz > -52 && wz < -12) return '+'; // Sanctuary complex
         if (wx < -24 && wz > 20) return 'T'; // Crimson Torii Village & Pagoda
         if (Math.hypot(wx - 58, wz - 56) < 16) return 'X'; // Shogun Boss Sanctum
@@ -255,6 +257,12 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               </button>
               <button type="button" className="ascii-btn" onClick={() => handleWarp('shogun')}>
                 X Boss Shogun
+              </button>
+              <button type="button" className="ascii-btn" onClick={() => handleWarp('cave')}>
+                C Gua Bulan
+              </button>
+              <button type="button" className="ascii-btn" onClick={() => handleWarp('spider')}>
+                W Sarang Laba2
               </button>
             </div>
           </section>

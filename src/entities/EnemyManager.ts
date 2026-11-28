@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getWorldTextures } from '../world/ProceduralTextures';
-import { getEntityGroundY, RUINS_POS, SHOGUN_ALTAR_POS, VILLAGE_POS } from '../world/WorldBuilder';
+import { getEntityGroundY, RUINS_POS, SHOGUN_ALTAR_POS, SPIDER_LAIR_POS, VILLAGE_POS } from '../world/WorldBuilder';
 
 export type EnemyArchetype =
   | 'dummy'
@@ -10,7 +10,8 @@ export type EnemyArchetype =
   | 'wolf'
   | 'onmyoji'
   | 'bossOni'
-  | 'bossShogun';
+  | 'bossShogun'
+  | 'bossSpider';
 
 export interface EnemyEntity {
   id: string;
@@ -247,6 +248,23 @@ export class EnemyManager {
       color: 0x3b2a47,
       accent: 0xff7043,
     });
+
+    // 9. BOSS 3: Broodmother Arachne (Giant Furry Spider Boss, References 2, 3, 4!)
+    this.createEnemy({
+      id: 'boss-spider',
+      archetype: 'bossSpider',
+      name: 'Broodmother Arachne',
+      title: 'Furry Silk Stalker [BOSS]',
+      level: 7,
+      maxHp: 940,
+      atk: 48,
+      xpReward: 320,
+      x: SPIDER_LAIR_POS.x,
+      z: SPIDER_LAIR_POS.z,
+      scale: 1.8,
+      color: 0x2f3540,
+      accent: 0xbfd8f5,
+    });
   }
 
   private createEnemy(cfg: {
@@ -264,8 +282,12 @@ export class EnemyManager {
     color: number;
     accent: number;
   }): void {
-    const isBoss = cfg.archetype === 'bossOni' || cfg.archetype === 'bossShogun';
+    const isBoss =
+      cfg.archetype === 'bossOni' ||
+      cfg.archetype === 'bossShogun' ||
+      cfg.archetype === 'bossSpider';
     const isDummy = cfg.archetype === 'dummy';
+    const isBeast = cfg.archetype === 'wolf' || cfg.archetype === 'bossSpider';
     const tex = getWorldTextures().armorPlate;
 
     const g = new THREE.Group();
@@ -274,9 +296,9 @@ export class EnemyManager {
 
     const mainMat = new THREE.MeshStandardMaterial({
       color: cfg.color,
-      map: isDummy || cfg.archetype === 'wolf' ? null : tex,
-      roughness: 0.45,
-      metalness: isDummy || cfg.archetype === 'wolf' ? 0.1 : 0.62,
+      map: isDummy || isBeast ? null : tex,
+      roughness: isBeast ? 0.85 : 0.45,
+      metalness: isDummy || isBeast ? 0.12 : 0.62,
       emissive: new THREE.Color(cfg.color).multiplyScalar(isBoss ? 0.48 : 0.3).getHex(),
       emissiveIntensity: isBoss ? 0.72 : 0.4,
     });
@@ -294,7 +316,89 @@ export class EnemyManager {
       return mesh;
     };
 
-    if (cfg.archetype === 'dummy') {
+    if (cfg.archetype === 'bossSpider') {
+      // Giant Furry Spider Boss (References 2, 3, 4): dense bristled abdomen + 8 arching legs!
+      const furMat = new THREE.MeshStandardMaterial({
+        color: 0x5c687a,
+        roughness: 0.9,
+        emissive: 0x202833,
+        emissiveIntensity: 0.45,
+      });
+
+      const abdomen = addBody(new THREE.Mesh(new THREE.SphereGeometry(1.05, 14, 12), mainMat));
+      abdomen.scale.set(1.05, 0.88, 1.32);
+      abdomen.position.set(0, 1.38, -0.95);
+
+      const thorax = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), mainMat));
+      thorax.scale.set(0.95, 0.82, 1.05);
+      thorax.position.set(0, 1.05, 0.48);
+
+      // ~85 angled furry bristle cones across abdomen & thorax so ASCII creates dense shaggy texture!
+      const furGeo = new THREE.ConeGeometry(0.09, 0.34, 4);
+      for (let i = 0; i < 65; i++) {
+        const theta = (i * 2.39996) % (Math.PI * 2);
+        const yNorm = 0.08 + ((i / 65) * 0.88);
+        const rRing = Math.sqrt(Math.max(0.05, 1 - (yNorm - 0.4) * (yNorm - 0.4)));
+        const br = addBody(new THREE.Mesh(furGeo, i % 3 === 0 ? accentMat : furMat));
+        const bx = Math.cos(theta) * rRing * 1.02;
+        const by = 1.38 + (yNorm - 0.35) * 1.15;
+        const bz = -0.95 + Math.sin(theta) * rRing * 1.28;
+        br.position.set(bx, by, bz);
+        br.lookAt(bx * 2.2, by + 1.2, bz - 0.95);
+        br.rotateX(Math.PI / 2);
+      }
+      for (let i = 0; i < 20; i++) {
+        const ang = (i / 20) * Math.PI * 2;
+        const br = addBody(new THREE.Mesh(furGeo, furMat));
+        br.position.set(Math.cos(ang) * 0.56, 1.15 + (i % 3) * 0.14, 0.48 + Math.sin(ang) * 0.56);
+        br.rotation.z = -Math.cos(ang) * 0.8;
+        br.rotation.x = Math.sin(ang) * 0.8;
+      }
+
+      // 6 Glowing Spider Eyes + Twin Curved Fangs
+      for (let row = 0; row < 2; row++) {
+        for (const ex of [-0.22, 0, 0.22]) {
+          const eye = addBody(new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 6), accentMat));
+          eye.position.set(ex, 1.16 - row * 0.1, 1.06 - Math.abs(ex) * 0.2);
+        }
+      }
+      for (const side of [-0.18, 0.18]) {
+        const fang = addBody(new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.38, 5), accentMat));
+        fang.position.set(side, 0.82, 1.12);
+        fang.rotation.x = Math.PI * 0.72;
+      }
+
+      // 8 Multi-Jointed Arching Furry Spider Legs (4 Left, 4 Right)
+      const zOffsets = [0.75, 0.35, -0.08, -0.52];
+      for (const side of [-1, 1]) {
+        for (let l = 0; l < 4; l++) {
+          const lp = new THREE.Group();
+          lp.position.set(side * 0.52, 0.96, zOffsets[l]);
+          lp.rotation.y = side * (0.45 - l * 0.28);
+
+          // Upper femur arching UP and outward
+          const femur = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.085, 1.35, 7), mainMat), lp);
+          femur.position.set(side * 0.55, 0.38, 0);
+          femur.rotation.z = -side * 0.92;
+
+          // Lower tibia angling steeply DOWN to the earth + fur spikes along leg!
+          const tibia = addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.045, 1.65, 7), furMat), lp);
+          tibia.position.set(side * 1.48, -0.18, 0);
+          tibia.rotation.z = side * 0.42;
+
+          const legTuft = addBody(new THREE.Mesh(furGeo, furMat), lp);
+          legTuft.position.set(side * 1.05, 0.72, 0);
+          legTuft.rotation.z = -side * 0.4;
+
+          g.add(lp);
+          limbPivots.push(lp);
+        }
+      }
+
+      const spLight = new THREE.PointLight(0x9bc4ed, 16, 18, 1.5);
+      spLight.position.set(0, 2.2, 0.5);
+      g.add(spLight);
+    } else if (cfg.archetype === 'dummy') {
       addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 2.0, 8), mainMat)).position.y = 1.0;
       addBody(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.85, 8), accentMat)).position.y = 1.32;
       addBody(new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.2, 0.2), mainMat)).position.y = 1.56;

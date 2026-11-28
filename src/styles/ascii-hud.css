@@ -765,6 +765,223 @@ select:focus-visible {
   gap: 12px;
 }
 
+/* === Reference 9 ARPG Spatial Paperdoll & 10-Col Micro-ASCII Bag === */
+.arpg-modal {
+  width: min(960px, 100%);
+  max-height: min(92vh, 800px);
+}
+
+.arpg-body {
+  padding: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.arpg-paperdoll-wrap {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  align-items: stretch;
+  background: #04060a;
+  border: 1px solid var(--border-dim);
+  padding: 12px;
+}
+
+.arpg-paperdoll-grid {
+  display: grid;
+  grid-template-columns: 96px 64px 96px 64px 96px;
+  grid-template-rows: 62px 72px 62px;
+  grid-template-areas:
+    'main sh head back off'
+    'main . chest . off'
+    'hands . legs . mount';
+  gap: 6px;
+}
+
+.arpg-area-main { grid-area: main; }
+.arpg-area-sh { grid-area: sh; }
+.arpg-area-head { grid-area: head; }
+.arpg-area-back { grid-area: back; }
+.arpg-area-chest { grid-area: chest; }
+.arpg-area-off { grid-area: off; }
+.arpg-area-hands { grid-area: hands; }
+.arpg-area-legs { grid-area: legs; }
+.arpg-area-mount { grid-area: mount; }
+
+.arpg-slot {
+  position: relative;
+  background: #04060a;
+  border: 1px solid var(--border-dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.arpg-slot:hover,
+.arpg-slot--active {
+  border-color: var(--accent-amber);
+  background: #0a0f17;
+}
+
+.arpg-slot-label {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 8px;
+  color: var(--text-muted);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.arpg-slot-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.arpg-slot-empty {
+  font-size: 9px;
+  color: var(--border-bright);
+}
+
+.arpg-tooltip {
+  background: #06090f;
+  border: 1px solid var(--border-bright);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.arpg-tooltip-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.arpg-tooltip-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.arpg-tooltip-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.arpg-stat-pill {
+  padding: 2px 6px;
+  background: #0c121b;
+  border: 1px solid var(--border-dim);
+  font-size: 11px;
+  color: var(--semantic-moss);
+}
+
+.arpg-tooltip-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  flex: 1;
+}
+
+.arpg-tooltip-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-dim);
+}
+
+.arpg-tooltip-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.arpg-stat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  background: #06090f;
+  border: 1px solid var(--border-dim);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.arpg-bag-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.arpg-bag-grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 4px;
+  background: #04060a;
+  border: 1px solid var(--border-dim);
+  padding: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.arpg-bag-tile {
+  position: relative;
+  aspect-ratio: 1;
+  background: #05080e;
+  border: 1px solid var(--border-dim);
+  padding: 2px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.arpg-bag-tile:hover,
+.arpg-bag-tile--selected {
+  border-color: var(--accent-amber);
+  background: #0e1624;
+}
+
+.arpg-bag-tile--locked {
+  opacity: 0.72;
+}
+
+.arpg-bag-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.arpg-bag-qty {
+  position: absolute;
+  bottom: 2px;
+  right: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--accent-amber);
+  background: rgba(4, 6, 10, 0.85);
+  padding: 0 2px;
+}
+
+.rarity-border-uncommon { border-color: rgba(100, 194, 121, 0.45); }
+.rarity-border-rare { border-color: rgba(117, 169, 249, 0.55); }
+.rarity-border-epic { border-color: rgba(235, 177, 82, 0.65); }
+.rarity-border-legendary { border-color: rgba(242, 107, 84, 0.78); }
+
 /* Mobile Touch Pad (visible on coarse pointers / narrow viewports) */
 .mobile-pad {
   display: none;
@@ -800,6 +1017,19 @@ select:focus-visible {
 
   .backpack-layout {
     grid-template-columns: 1fr;
+  }
+
+  .arpg-paperdoll-wrap {
+    grid-template-columns: 1fr;
+  }
+
+  .arpg-paperdoll-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: 52px 58px 52px;
+  }
+
+  .arpg-bag-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
   .skill-slot-btn {

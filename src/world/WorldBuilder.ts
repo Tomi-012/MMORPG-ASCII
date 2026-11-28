@@ -17,6 +17,8 @@ export const HORSE_SPAWN = new THREE.Vector3(-14.5, 0, -10.5);
 export const VILLAGE_POS = new THREE.Vector3(-44, 1.4, 34);
 export const RUINS_POS = new THREE.Vector3(36, 0.8, 22);
 export const SHOGUN_ALTAR_POS = new THREE.Vector3(58, 2.2, 56);
+export const MOONLIT_CAVE_POS = new THREE.Vector3(-4, 0.5, -24.5);
+export const SPIDER_LAIR_POS = new THREE.Vector3(14, 0.75, 31);
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -124,6 +126,12 @@ export function getEntityGroundY(x: number, z: number): number {
 }
 
 export function getZoneName(x: number, z: number): string {
+  if (Math.hypot(x - MOONLIT_CAVE_POS.x, z - MOONLIT_CAVE_POS.z) < 10.5) {
+    return 'Moonlit Cave Grotto';
+  }
+  if (Math.hypot(x - SPIDER_LAIR_POS.x, z - SPIDER_LAIR_POS.z) < 12.5) {
+    return 'Webbed Spider Woods';
+  }
   if (x < -8 && z < -20) return 'Twin Waterfall Gorge';
   if (x > 14 && z < -8) return 'Obsidian Sanctuary';
   if (x < -20 && z > 18) return 'Crimson Torii Village';
@@ -310,18 +318,23 @@ export function buildTerrainAndProps(): WorldBuildResult {
   dockGroup.add(boat);
   group.add(dockGroup);
 
-  // === 3. SUBMERGED RIVER BOULDERS & LILY PADS (Reference 2 bottom rocks!) ===
+  // === 3. SUBMERGED & EMERGENT RIVER BOULDERS (References 2, 6, 7!) + LILY PADS ===
   const stoneGeo = new THREE.DodecahedronGeometry(1, 1);
   const submergedMat = new THREE.MeshStandardMaterial({
-    color: 0x568d96,
+    color: 0x6ba6b0,
     map: textures.wetCliff,
-    roughness: 0.48,
-    metalness: 0.18,
+    roughness: 0.36,
+    metalness: 0.24,
+    emissive: 0x1c3138,
+    emissiveIntensity: 0.42,
   });
   const mossRockMat = new THREE.MeshStandardMaterial({
-    color: 0x4b626e,
+    color: 0x627a8a,
     map: textures.wetCliff,
-    roughness: 0.75,
+    roughness: 0.58,
+    metalness: 0.16,
+    emissive: 0x19232c,
+    emissiveIntensity: 0.32,
   });
 
   const riverStones: [number, number, number, number][] = [
@@ -337,11 +350,13 @@ export function buildTerrainAndProps(): WorldBuildResult {
     [-26.0, 12.0, 2.3, 0.62],
     [-15.5, 16.5, 1.9, 0.55],
     [0.5, -11.0, 1.8, 0.68],
+    [-18.5, -19.5, 1.7, 0.62],
+    [-21.0, -5.0, 2.0, 0.60],
   ];
   for (const [rx, rz, sc, sy] of riverStones) {
     const st = new THREE.Mesh(stoneGeo, sy < 0.66 ? submergedMat : mossRockMat);
     const ty = getTerrainHeight(rx, rz);
-    st.position.set(rx, Math.max(-0.2, ty + 0.08), rz);
+    st.position.set(rx, Math.max(-0.18, ty + 0.12), rz);
     st.scale.set(sc, sc * sy, sc * 0.88);
     st.rotation.set(0.2, rx * 0.7, 0.14);
     group.add(st);
@@ -349,6 +364,55 @@ export function buildTerrainAndProps(): WorldBuildResult {
       obstacles.push({ x: rx, z: rz, radius: sc * 0.82 });
     }
   }
+
+  // === 3B. MOONLIT CAVE GROTTO (Reference 5: glowing starry cave arch & reflecting spring!) ===
+  const caveGroup = new THREE.Group();
+  const cvX = MOONLIT_CAVE_POS.x;
+  const cvZ = MOONLIT_CAVE_POS.z;
+  const cvY = getTerrainHeight(cvX, cvZ);
+  caveGroup.position.set(cvX, cvY, cvZ);
+
+  const cliffArchMat = new THREE.MeshStandardMaterial({
+    color: 0x3b4859,
+    map: textures.wetCliff,
+    roughness: 0.68,
+  });
+  for (const side of [-2.8, 2.8]) {
+    const pillar = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2, 1), cliffArchMat);
+    pillar.scale.set(0.95, 1.65, 1.15);
+    pillar.position.set(side, 2.4, 0);
+    caveGroup.add(pillar);
+    obstacles.push({ x: cvX + side, z: cvZ, radius: 1.75 });
+  }
+  const archCap = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2, 1), cliffArchMat);
+  archCap.scale.set(1.45, 0.85, 1.25);
+  archCap.position.set(0, 5.2, -0.4);
+  caveGroup.add(archCap);
+
+  const caveRecess = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.4, 4.6),
+    new THREE.MeshBasicMaterial({ color: 0xbfe2ff })
+  );
+  caveRecess.position.set(0, 2.3, -0.55);
+  caveGroup.add(caveRecess);
+
+  const caveHalo = new THREE.Mesh(
+    new THREE.RingGeometry(1.8, 3.1, 20),
+    new THREE.MeshBasicMaterial({
+      color: 0x8cc2f5,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+    })
+  );
+  caveHalo.rotation.x = -Math.PI / 2;
+  caveHalo.position.set(0, 0.14, 2.8);
+  caveGroup.add(caveHalo);
+
+  const caveLight = new THREE.PointLight(0x9ec8ff, 26, 22, 1.45);
+  caveLight.position.set(0, 2.8, 1.6);
+  caveGroup.add(caveLight);
+  group.add(caveGroup);
 
   // Floating emerald lily pad clusters on Mirror Lake
   const lilyMat = new THREE.MeshStandardMaterial({ color: 0x3f8a4e, roughness: 0.7 });
@@ -381,8 +445,15 @@ export function buildTerrainAndProps(): WorldBuildResult {
     }
   }
 
-  // === 4. DENSE FOREST GROVES (Pines, Gnarled Sage Trees & Weeping Willows) ===
-  const treePlacements: [number, number, number, 'pine' | 'sage' | 'willow'][] = [
+  // === 4. DENSE FOREST GROVES (Pines, Gnarled Sage, Willows & Autumn Reflection Trees!) ===
+  const treePlacements: [number, number, number, 'pine' | 'sage' | 'willow' | 'autumn'][] = [
+    // Shoreline Autumn Crimson-Orange Reflection Trees framing Mirror Lake & Full Moon (Ref 1!)
+    [-1.0, -2.0, 1.45, 'autumn'],
+    [2.0, 4.0, 1.5, 'autumn'],
+    [-2.0, 13.0, 1.4, 'autumn'],
+    [-23.0, 15.0, 1.5, 'autumn'],
+    [5.0, -10.0, 1.45, 'autumn'],
+    [-22.0, -4.0, 1.35, 'autumn'],
     // Northern meadow & waterfall rim
     [-46, -12, 1.5, 'pine'],
     [-48, 2, 1.4, 'sage'],
@@ -391,7 +462,7 @@ export function buildTerrainAndProps(): WorldBuildResult {
     [2, -32, 1.45, 'pine'],
     [10, -36, 1.6, 'sage'],
     [12, -26, 1.35, 'sage'],
-    [-2, -23, 1.3, 'willow'],
+    [3, -22, 1.3, 'willow'],
     // Southern lake shore & bridge framing
     [-28, 24, 1.45, 'willow'],
     [-14, 26, 1.4, 'sage'],
@@ -485,7 +556,7 @@ export function createStoneLantern(
 
 export function createDetailedTree(
   scale: number,
-  kind: 'pine' | 'sage' | 'willow'
+  kind: 'pine' | 'sage' | 'willow' | 'autumn'
 ): THREE.Group {
   const g = new THREE.Group();
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b363e, roughness: 0.92 });
@@ -494,7 +565,6 @@ export function createDetailedTree(
   trunk.position.y = 1.9;
   g.add(trunk);
 
-  // Exposed surface roots
   for (let r = 0; r < 3; r++) {
     const a = (r / 3) * Math.PI * 2;
     const root = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.35, 0.9), trunkMat);
@@ -503,7 +573,35 @@ export function createDetailedTree(
     g.add(root);
   }
 
-  if (kind === 'sage') {
+  if (kind === 'autumn') {
+    // Crimson-russet & warm amber maple canopy for dramatic mirror-lake reflections (Reference 1!)
+    const crimsonMat = new THREE.MeshStandardMaterial({
+      color: 0xc94926,
+      emissive: 0x4f1708,
+      emissiveIntensity: 0.45,
+      roughness: 0.72,
+    });
+    const amberMat = new THREE.MeshStandardMaterial({
+      color: 0xe87836,
+      emissive: 0x5c290a,
+      emissiveIntensity: 0.42,
+      roughness: 0.72,
+    });
+    const clusters: [number, number, number, number, boolean][] = [
+      [0, 4.7, 0, 2.05, true],
+      [-1.35, 4.0, 0.65, 1.5, false],
+      [1.35, 4.2, -0.5, 1.55, true],
+      [0.35, 5.6, 0.55, 1.45, true],
+      [-0.75, 5.1, -0.8, 1.38, false],
+      [0.85, 4.9, 0.95, 1.25, true],
+    ];
+    for (const [ox, oy, oz, r, useAmber] of clusters) {
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), useAmber ? amberMat : crimsonMat);
+      puff.position.set(ox, oy, oz);
+      puff.scale.y = 0.76;
+      g.add(puff);
+    }
+  } else if (kind === 'sage') {
     // Reference 3 iconic sage-turquoise clustered foliage canopy!
     const sageMat = new THREE.MeshStandardMaterial({
       color: 0x76c7b5,

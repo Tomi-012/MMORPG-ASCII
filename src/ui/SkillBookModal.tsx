@@ -2,6 +2,7 @@ import React, { useSyncExternalStore } from 'react';
 import { CLASS_PRESETS } from '../data/classes';
 import { getSkillsForClass, SKILLS_CATALOG } from '../data/skills';
 import { gameStore } from '../state/gameStore';
+import { renderSkillMicroAsciiDataUrl } from './ItemAsciiRenderer';
 
 interface SkillBookModalProps {
   onClose: () => void;
@@ -130,18 +131,17 @@ export const SkillBookModal: React.FC<SkillBookModalProps> = ({ onClose }) => {
                       <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{skill.subtitle}</span>
                     </div>
 
-                    <pre
+                    <img
+                      src={renderSkillMicroAsciiDataUrl(skill, 112, 64)}
+                      alt={skill.name}
                       style={{
-                        padding: '5px 8px',
-                        background: '#05080e',
+                        width: '100%',
+                        height: 64,
+                        objectFit: 'contain',
+                        background: '#04060a',
                         border: '1px solid var(--border-dim)',
-                        color: 'var(--accent-amber)',
-                        fontSize: 11,
-                        lineHeight: 1.15,
                       }}
-                    >
-                      {skill.asciiEmblem.join('\n')}
-                    </pre>
+                    />
 
                     <div style={{ fontSize: 11, color: 'var(--semantic-ice)' }}>
                       MP {skill.mpCost} | CD {skill.cooldown}s | DMG x{skill.damageMultiplier}

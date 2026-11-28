@@ -3,18 +3,19 @@ import { AsciiDensity, ColorMode } from '../data/types';
 import { GLYPH_COUNT } from './AsciiGlyphAtlas';
 
 /**
- * Finer default cell dimensions so characters, armor pieces, horses, waterfalls,
- * buildings, and reflections pack ~2.5x higher ASCII detail (matching References 1-3).
+ * Ultra-tight micro-ASCII cell packing ("mepet"):
+ * Fine (3.2 x 5.0 px) & Balanced (4.0 x 6.2 px) produce ~2.5x denser micro-character detail
+ * matching the razor-sharp forms of characters, horses, grass, boulders & water in References 1-8.
  */
 export function getCellSizeForDensity(density: AsciiDensity): [number, number] {
   switch (density) {
     case 'fine':
-      return [4.5, 7.5];
+      return [3.2, 5.0];
     case 'coarse':
-      return [7.5, 12.5];
+      return [5.6, 8.6];
     case 'balanced':
     default:
-      return [5.5, 9.0];
+      return [4.0, 6.2];
   }
 }
 
@@ -54,11 +55,11 @@ export class AsciiPostProcessor {
         tScene: { value: this.renderTarget.texture },
         tAtlas: { value: atlasTexture },
         uResolution: { value: new THREE.Vector2(width, height) },
-        uCellSize: { value: new THREE.Vector2(5.5, 9.0) },
+        uCellSize: { value: new THREE.Vector2(4.0, 6.2) },
         uGlyphCount: { value: GLYPH_COUNT },
         uTime: { value: 0 },
         uColorMode: { value: 0 },
-        uBloomStrength: { value: 0.52 },
+        uBloomStrength: { value: 0.56 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -92,7 +93,7 @@ export class AsciiPostProcessor {
         }
 
         vec3 sampleSceneClamped(vec2 uv) {
-          return texture2D(tScene, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+          return texture2D(tScene, clamp(uv, vec2(0.0005), vec2(0.9995))).rgb;
         }
 
         void main() {
@@ -102,24 +103,23 @@ export class AsciiPostProcessor {
           vec2 cellCenterUv = (cellIdx + 0.5) * uCellSize / uResolution;
           vec2 stepUv = uCellSize / uResolution;
 
-          // 5-tap sub-cell sampling preserves thin blades, ripples, armor edges & foam
+          // 5-tap sub-cell sampling preserves razor-thin blades, specular armor edges, wildflowers & river foam
           vec3 cCenter = sampleSceneClamped(cellCenterUv);
-          vec3 cL = sampleSceneClamped(cellCenterUv + vec2(-stepUv.x * 0.42, 0.0));
-          vec3 cR = sampleSceneClamped(cellCenterUv + vec2(stepUv.x * 0.42, 0.0));
-          vec3 cT = sampleSceneClamped(cellCenterUv + vec2(0.0, stepUv.y * 0.42));
-          vec3 cB = sampleSceneClamped(cellCenterUv + vec2(0.0, -stepUv.y * 0.42));
+          vec3 cL = sampleSceneClamped(cellCenterUv + vec2(-stepUv.x * 0.36, 0.0));
+          vec3 cR = sampleSceneClamped(cellCenterUv + vec2(stepUv.x * 0.36, 0.0));
+          vec3 cT = sampleSceneClamped(cellCenterUv + vec2(0.0, stepUv.y * 0.36));
+          vec3 cB = sampleSceneClamped(cellCenterUv + vec2(0.0, -stepUv.y * 0.36));
 
-          vec3 avgCol = (cCenter * 2.0 + cL + cR + cT + cB) / 6.0;
+          vec3 avgCol = (cCenter * 2.5 + cL + cR + cT + cB) / 6.5;
           vec3 peakCol = max(cCenter, max(max(cL, cR), max(cT, cB)));
-          vec3 cellCol = mix(avgCol, peakCol, 0.46);
+          vec3 cellCol = mix(avgCol, peakCol, 0.44);
 
           float rawLum = luma(cellCol);
 
-          // Shadow-lifting tone curve so ground, foliage, stone walls & water stay densely populated
-          // with crisp readable glyphs instead of falling into empty black void!
-          float lum = pow(clamp(rawLum * 1.48, 0.0, 1.0), 0.72);
+          // Chiaroscuro curve: velvety obsidian shadows, densely packed midtones, gleaming rim lights
+          float lum = pow(clamp(rawLum * 1.42, 0.0, 1.0), 0.76);
 
-          // Sobel directional edge gradient across neighboring cells
+          // Fine Sobel contour gradient across immediate neighboring cells
           float lL = luma(sampleSceneClamped(cellCenterUv + vec2(-stepUv.x, 0.0)));
           float lR = luma(sampleSceneClamped(cellCenterUv + vec2(stepUv.x, 0.0)));
           float lT = luma(sampleSceneClamped(cellCenterUv + vec2(0.0, stepUv.y)));
@@ -128,95 +128,98 @@ export class AsciiPostProcessor {
           float gy = lT - lB;
           float edgeMag = length(vec2(gx, gy));
 
-          // Atmospheric misty bloom for waterfall spray, lantern windows, skills & specular rim
+          // Multi-ring volumetric bloom for moonbeams, waterfall spray, amber windows, cave glow & spells
           vec3 bloomAcc = vec3(0.0);
-          vec2 bStep = stepUv * 2.4;
+          vec2 bStep = stepUv * 3.0;
           vec3 b1 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, 0.0));
           vec3 b2 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, 0.0));
           vec3 b3 = sampleSceneClamped(cellCenterUv + vec2(0.0, bStep.y));
           vec3 b4 = sampleSceneClamped(cellCenterUv + vec2(0.0, -bStep.y));
-          vec3 b5 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, bStep.y) * 1.4);
-          vec3 b6 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, bStep.y) * 1.4);
-          vec3 b7 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, -bStep.y) * 1.4);
-          vec3 b8 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, -bStep.y) * 1.4);
+          vec3 b5 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, bStep.y) * 1.45);
+          vec3 b6 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, bStep.y) * 1.45);
+          vec3 b7 = sampleSceneClamped(cellCenterUv + vec2(bStep.x, -bStep.y) * 1.45);
+          vec3 b8 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x, -bStep.y) * 1.45);
+          vec3 b9 = sampleSceneClamped(cellCenterUv + vec2(bStep.x * 2.2, 0.0));
+          vec3 b10 = sampleSceneClamped(cellCenterUv + vec2(-bStep.x * 2.2, 0.0));
+          vec3 b11 = sampleSceneClamped(cellCenterUv + vec2(0.0, bStep.y * 2.2));
+          vec3 b12 = sampleSceneClamped(cellCenterUv + vec2(0.0, -bStep.y * 2.2));
 
-          bloomAcc += max(b1 - 0.42, 0.0);
-          bloomAcc += max(b2 - 0.42, 0.0);
-          bloomAcc += max(b3 - 0.42, 0.0);
-          bloomAcc += max(b4 - 0.42, 0.0);
-          bloomAcc += max(b5 - 0.46, 0.0) * 0.72;
-          bloomAcc += max(b6 - 0.46, 0.0) * 0.72;
-          bloomAcc += max(b7 - 0.46, 0.0) * 0.72;
-          bloomAcc += max(b8 - 0.46, 0.0) * 0.72;
-          bloomAcc = (bloomAcc / 5.2) * uBloomStrength;
+          bloomAcc += max(b1 - 0.44, 0.0);
+          bloomAcc += max(b2 - 0.44, 0.0);
+          bloomAcc += max(b3 - 0.44, 0.0);
+          bloomAcc += max(b4 - 0.44, 0.0);
+          bloomAcc += max(b5 - 0.48, 0.0) * 0.72;
+          bloomAcc += max(b6 - 0.48, 0.0) * 0.72;
+          bloomAcc += max(b7 - 0.48, 0.0) * 0.72;
+          bloomAcc += max(b8 - 0.48, 0.0) * 0.72;
+          bloomAcc += max(b9 - 0.56, 0.0) * 0.45;
+          bloomAcc += max(b10 - 0.56, 0.0) * 0.45;
+          bloomAcc += max(b11 - 0.56, 0.0) * 0.45;
+          bloomAcc += max(b12 - 0.56, 0.0) * 0.45;
+          bloomAcc = (bloomAcc / 6.2) * uBloomStrength;
 
-          // Intelligent ASCII glyph selection
+          // Tightly packed glyph selection across 40-step ramp + 8 directional/foam glyphs
           float glyphIdx = 0.0;
           float n = hash21(cellIdx);
 
-          if (rawLum < 0.012) {
+          if (rawLum < 0.015) {
             glyphIdx = 0.0;
-          } else if (rawLum > 0.80 && abs(cellCol.r - cellCol.b) < 0.22 && n > 0.36) {
-            // Sparkling mist / waterfall plunge foam / bright embers
-            glyphIdx = (n > 0.68) ? 38.0 : 39.0; // '*' or 'O'
-          } else if (edgeMag > 0.12 && rawLum > 0.05) {
-            // Directional contour strokes: crisp silhouettes for armor, horses, roofs, grass & water streaks
+          } else if (rawLum > 0.84 && abs(cellCol.r - cellCol.b) < 0.22 && n > 0.42) {
+            glyphIdx = (n > 0.70) ? 46.0 : 47.0; // '*' or 'O'
+          } else if (edgeMag > 0.14 && rawLum > 0.06) {
             float angle = atan(gy, gx);
             float absA = abs(angle);
             if (absA < 0.38 || absA > 2.76) {
-              glyphIdx = 32.0; // '|'
+              glyphIdx = 40.0; // '|'
             } else if (absA > 1.18 && absA < 1.96) {
-              glyphIdx = 35.0; // '-'
+              glyphIdx = 43.0; // '-'
             } else if ((angle > 0.38 && angle <= 1.18) || (angle < -1.96 && angle >= -2.76)) {
-              glyphIdx = 34.0; // '\'
+              glyphIdx = 42.0; // '\'
             } else {
-              glyphIdx = 33.0; // '/'
+              glyphIdx = 41.0; // '/'
             }
           } else {
-            // Dense shaded ASCII ramp with organic letter jitter on stone, moss, water & armor midtones
-            float baseIdx = clamp(lum * 31.0, 1.0, 31.0);
-            float jitter = (lum > 0.14 && lum < 0.82) ? (n - 0.5) * 5.0 : 0.0;
-            glyphIdx = clamp(floor(baseIdx + jitter + 0.5), 1.0, 31.0);
+            float baseIdx = clamp(lum * 39.0, 1.0, 39.0);
+            float jitter = (lum > 0.14 && lum < 0.85) ? (n - 0.5) * 5.2 : 0.0;
+            glyphIdx = clamp(floor(baseIdx + jitter + 0.5), 1.0, 39.0);
           }
 
-          // Sample crisp glyph from atlas
-          float insetX = mix(0.06, 0.94, localUv.x);
-          float insetY = mix(0.04, 0.96, localUv.y);
+          // Zero-gap tight sampling inside glyph box (minimizes inter-cell whitespace)
+          float insetX = mix(0.03, 0.97, localUv.x);
+          float insetY = mix(0.02, 0.98, localUv.y);
           float atlasU = (glyphIdx + insetX) / uGlyphCount;
           float atlasV = insetY;
-          float glyphMask = smoothstep(0.18, 0.72, texture2D(tAtlas, vec2(atlasU, atlasV)).r);
+          float glyphMask = smoothstep(0.14, 0.60, texture2D(tAtlas, vec2(atlasU, atlasV)).r);
 
-          // Rich dark-fantasy color grading + strong luminance lift so every glyph reads crisply
+          // High-clarity color grading + crisp rim highlights
           vec3 inkCol = cellCol;
           float maxC = max(inkCol.r, max(inkCol.g, inkCol.b));
           if (maxC > 0.001) {
-            // Slight saturation boost + strong shadow readability lift
             float avg = (inkCol.r + inkCol.g + inkCol.b) / 3.0;
-            inkCol = mix(vec3(avg), inkCol, 1.18);
-            float lift = mix(2.25, 1.18, clamp(rawLum, 0.0, 1.0));
-            inkCol = clamp(inkCol * lift + vec3(0.035, 0.042, 0.055), 0.0, 1.0);
+            inkCol = mix(vec3(avg), inkCol, 1.24);
+            float edgeBoost = 1.0 + clamp(edgeMag * 1.15, 0.0, 0.55);
+            float lift = mix(2.1, 1.22, clamp(rawLum, 0.0, 1.0)) * edgeBoost;
+            inkCol = clamp(inkCol * lift + vec3(0.025, 0.032, 0.044), 0.0, 1.0);
           }
 
           if (uColorMode == 1) {
             float mono = clamp(lum * 1.15, 0.0, 1.0);
-            inkCol = mix(vec3(0.10, 0.32, 0.20), vec3(0.62, 0.98, 0.76), mono);
-            bloomAcc = vec3(luma(bloomAcc)) * vec3(0.35, 0.92, 0.58);
+            inkCol = mix(vec3(0.10, 0.34, 0.21), vec3(0.66, 0.99, 0.78), mono);
+            bloomAcc = vec3(luma(bloomAcc)) * vec3(0.36, 0.94, 0.60);
           } else if (uColorMode == 2) {
             float mono = clamp(lum * 1.15, 0.0, 1.0);
             float warmBias = clamp((cellCol.r - cellCol.b) * 1.9, 0.0, 1.0);
-            vec3 cold = mix(vec3(0.20, 0.28, 0.38), vec3(0.95, 0.98, 1.0), mono);
-            vec3 warm = vec3(1.0, 0.76, 0.36) * (0.48 + mono * 0.75);
+            vec3 cold = mix(vec3(0.22, 0.30, 0.40), vec3(0.96, 0.98, 1.0), mono);
+            vec3 warm = vec3(1.0, 0.78, 0.38) * (0.5 + mono * 0.75);
             inkCol = mix(cold, warm, warmBias);
           }
 
-          // Subtle tinted cell floor (gives subtle volumetric surface solidity behind crisp ASCII glyphs)
-          vec3 obsidianBg = vec3(0.015, 0.020, 0.032) + cellCol * 0.14;
-          vec3 finalCol = obsidianBg + bloomAcc * 0.58 + (inkCol + bloomAcc * 0.9) * glyphMask;
+          vec3 obsidianBg = vec3(0.012, 0.017, 0.028) + cellCol * 0.22;
+          vec3 finalCol = obsidianBg + bloomAcc * 0.62 + (inkCol + bloomAcc * 0.95) * glyphMask;
 
-          // Gentle outer edge vignette
           vec2 vigUv = vUv * 2.0 - 1.0;
-          float vig = 1.0 - dot(vigUv, vigUv) * 0.12;
-          finalCol *= clamp(vig, 0.74, 1.0);
+          float vig = 1.0 - dot(vigUv, vigUv) * 0.14;
+          finalCol *= clamp(vig, 0.72, 1.0);
 
           gl_FragColor = vec4(finalCol, 1.0);
         }

@@ -2,16 +2,15 @@ import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { CLASS_PRESETS } from '../data/classes';
 import { ITEMS_CATALOG } from '../data/items';
 import {
-  ClassId,
   EQUIP_SLOT_LABELS,
   EQUIP_SLOT_ORDER,
   EquipSlot,
-  EquipmentLoadout,
   GameItem,
   ItemCategory,
   ItemStats,
 } from '../data/types';
 import { gameStore } from '../state/gameStore';
+import { renderItemMicroAsciiDataUrl } from './ItemAsciiRenderer';
 
 interface BackpackModalProps {
   onClose: () => void;
@@ -24,11 +23,11 @@ const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: 'weapon', label: 'Senjata' },
   { id: 'armor', label: 'Armor' },
   { id: 'mount', label: 'Kuda' },
-  { id: 'skillTome', label: 'Skill Tome' },
+  { id: 'skillTome', label: 'Tome' },
   { id: 'consumable', label: 'Ramuan' },
 ];
 
-function formatStatDelta(candidate: ItemStats, current?: ItemStats): string[] {
+function formatStatLine(candidate: ItemStats, current?: ItemStats): string[] {
   const keys: (keyof ItemStats)[] = ['atk', 'def', 'hp', 'mp', 'crit', 'spd'];
   const labels: Record<keyof ItemStats, string> = {
     atk: 'ATK',
@@ -52,176 +51,26 @@ function formatStatDelta(candidate: ItemStats, current?: ItemStats): string[] {
   return lines;
 }
 
-/**
- * Generates a live reactive ASCII Paperdoll preview of the Hero + Companion Horse
- * reflecting every single equipped or unequipped slot in real time!
- */
-function buildLivePaperdollAscii(classId: ClassId, loadout: EquipmentLoadout): string {
-  const head = loadout.head ? ITEMS_CATALOG[loadout.head]?.visual?.style : null;
-  const chest = loadout.chest ? ITEMS_CATALOG[loadout.chest]?.visual?.style : null;
-  const sh = loadout.shoulders ? ITEMS_CATALOG[loadout.shoulders]?.visual?.style : null;
-  const hands = loadout.hands ? ITEMS_CATALOG[loadout.hands]?.visual?.style : null;
-  const legs = loadout.legs ? ITEMS_CATALOG[loadout.legs]?.visual?.style : null;
-  const back = loadout.back ? ITEMS_CATALOG[loadout.back]?.visual?.style : null;
-  const mh = loadout.mainHand ? ITEMS_CATALOG[loadout.mainHand]?.visual?.style : null;
-  const oh = loadout.offHand ? ITEMS_CATALOG[loadout.offHand]?.visual?.style : null;
-  const mg = loadout.mountGear ? ITEMS_CATALOG[loadout.mountGear]?.visual?.style : null;
-
-  // Dedicated sculpted feminine Valkyrie ASCII Paperdoll silhouette!
-  if (classId === 'valkyrie') {
-    const vHead1 =
-      head === 'wingedHelm'
-        ? ' \\\\\\_/==\\_/// '
-        : head === 'valkyrieTiara'
-        ? '  \\\\_(**)_//  '
-        : '     .__.     ';
-    const vHead2 = '   ~/(o_o)\\~  ';
-    const vShL = sh === 'valkyrieWings' ? '//= ' : '  ~ ';
-    const vShR = sh === 'valkyrieWings' ? ' =\\\\' : ' ~  ';
-    const vBust =
-      chest === 'valkyrieCorset'
-        ? '(##\\_/##)'
-        : chest === 'silkenCuirass'
-        ? '(~~\\_/~~)'
-        : '(  \\_/  )';
-    const vWaist = back === 'valkyrieRibbon' ? '~   )  (   ~' : '    )  (    ';
-    const vOff = oh === 'wingedBuckler' ? '(*)' : hands ? '(#)' : ' | ';
-    const vMain = mh === 'valkyrieSpear' ? '/^\\' : mh === 'runebladeRapier' ? '// ' : hands ? '(#)' : ' | ';
-    const vHips = legs === 'valkyrieThighBoots' ? ' \\==(**)==/ ' : '  ( ==== )  ';
-    const vThighs = legs === 'valkyrieThighBoots' ? '  |  ||  |  ' : '  |  ||  |  ';
-    const vBoots = legs === 'valkyrieThighBoots' ? '  [##][##]  ' : '   ||  ||   ';
-    const vHorseHead = mg === 'valkyrieSilverBarding' ? ' \\=]> ' : '  _/> ';
-    const vHorseBody =
-      mg === 'valkyrieSilverBarding'
-        ? '/[#**#]\\'
-        : mg === 'valkyrieSilkTack'
-        ? '/[~**~]\\'
-        : '/(    )\\';
-    const vHorseLegs = mg ? ' |\\  /| ' : ' |    | ';
-
-    return [
-      ` ${vHead1}   ${vHorseHead}`,
-      ` ${vHead2}  / ||  `,
-      `${vShL}${vBust}${vShR} ${vHorseBody}`,
-      ` ${vOff}${vWaist}${vMain}${vHorseLegs}`,
-      `   ${vHips}    /  \\ `,
-      `   ${vThighs}   AURELIA`,
-      `   ${vBoots}`,
-      '  [ VALKYRIE + AURELIA ]',
-    ].join('\n');
-  }
-
-  const bannerTop = back === 'sashimono' ? '|==|' : '    ';
-  const headLine1 =
-    head === 'kasa'
-      ? '  _/===\\_  '
-      : head === 'kabuto'
-      ? ' \\\\_(^)_// '
-      : head === 'greatHelm'
-      ? '   _~#~_   '
-      : head === 'circlet'
-      ? '  ^ /|\\ ^  '
-      : head === 'sallet'
-      ? '   .---.   '
-      : '    ._.    ';
-  const headLine2 =
-    head === 'kasa'
-      ? ' /_______\\ '
-      : head === 'kabuto'
-      ? '  |[###]|  '
-      : head === 'greatHelm'
-      ? '  |[=+=]|  '
-      : head === 'sallet'
-      ? '  /===\\_\\  '
-      : '   (o_o)   ';
-
-  const shL = sh === 'sode' ? '[=]' : sh === 'pauldrons' ? '(#' : ' / ';
-  const shR = sh === 'sode' ? '[=]' : sh === 'pauldrons' ? '#)' : ' \\ ';
-  const torso =
-    chest === 'oyoroi'
-      ? '|###|'
-      : chest === 'plateCuirass'
-      ? '|#+|'
-      : chest === 'chainmail'
-      ? '|:::|'
-      : chest === 'kosode'
-      ? '|\\_/|'
-      : '|   |';
-  const offStr =
-    oh === 'towerShield'
-      ? '[+##]'
-      : oh === 'kiteShield'
-      ? '[+]'
-      : oh === 'warFan'
-      ? '\\|/'
-      : oh === 'wakizashi'
-      ? '// '
-      : hands
-      ? '[#]'
-      : ' | ';
-  const mainStr =
-    mh === 'odachi'
-      ? '///~'
-      : mh === 'katana'
-      ? '//  '
-      : mh === 'claymore'
-      ? '[||]'
-      : mh === 'longsword'
-      ? ' || '
-      : mh === 'warhammer'
-      ? '/#\\'
-      : hands
-      ? '[#]'
-      : ' | ';
-
-  const legStr =
-    legs === 'hakamaSuneate'
-      ? '  /| |\\  '
-      : legs === 'greaves'
-      ? '  [#][#] '
-      : '   | |   ';
-  const capeLine = back === 'heraldicCape' ? '~~' : back === 'jinbaori' ? '::' : '  ';
-
-  // Companion Horse silhouette beside hero
-  const horseHead =
-    mg === 'samuraiGoldenBamen'
-      ? '  \\^/> '
-      : mg === 'knightSteelBarding'
-      ? '  [=]> '
-      : '   _/> ';
-  const horseBody =
-    mg === 'knightSteelBarding'
-      ? ' /[##+]\\'
-      : mg === 'samuraiGoldenBamen'
-      ? ' /[#**#]\\'
-      : mg
-      ? ' /[====]\\'
-      : ' /(    )\\';
-  const horseLegs = mg ? '  |[  ]| ' : '  |    | ';
-  const label = classId === 'samurai' ? 'SAMURAI + SHIROKAZE' : 'KESATRIA + DESTRIER';
-
-  return [
-    `  ${bannerTop} ${headLine1}   ${horseHead}`,
-    `  ${bannerTop} ${headLine2}  / ||  `,
-    `  ${capeLine}${shL}${torso}${shR}  ${horseBody}`,
-    ` ${offStr.padStart(4)} ${torso} ${mainStr.padEnd(4)}${horseLegs}`,
-    `     ${legStr}    /  \\  `,
-    `  [ ${label} ]`,
-  ].join('\n');
+function renderSmallBar(cur: number, max: number, width = 12): string {
+  const ratio = Math.max(0, Math.min(1, cur / Math.max(1, max)));
+  const fill = Math.round(ratio * width);
+  return '█'.repeat(fill) + '░'.repeat(width - fill);
 }
 
+/**
+ * Reference 9-inspired ARPG Spatial Paperdoll & 10-column Micro-ASCII Inventory Modal.
+ */
 export const BackpackModal: React.FC<BackpackModalProps> = ({ onClose }) => {
   const state = useSyncExternalStore(gameStore.subscribe, gameStore.getSnapshot);
   const [filter, setFilter] = useState<FilterTab>('all');
-  const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
+  const [inspected, setInspected] = useState<{
+    source: 'bag' | 'slot';
+    instanceId?: string;
+    slot?: EquipSlot;
+  } | null>(null);
 
   const activeLoadout = state.equipmentByClass[state.activeClass];
   const preset = CLASS_PRESETS[state.activeClass];
-
-  const livePaperdoll = useMemo(
-    () => buildLivePaperdollAscii(state.activeClass, activeLoadout),
-    [state.activeClass, activeLoadout]
-  );
 
   const filteredItems = useMemo(() => {
     return state.backpack.filter((entry) => {
@@ -232,17 +81,33 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({ onClose }) => {
     });
   }, [state.backpack, filter]);
 
-  const selectedEntry =
-    state.backpack.find((e) => e.instanceId === selectedInstanceId) ??
-    filteredItems[0] ??
-    null;
-  const selectedItem: GameItem | null = selectedEntry
-    ? ITEMS_CATALOG[selectedEntry.itemId] ?? null
-    : null;
+  // Resolve active inspected item (hovered/selected slot or bag tile)
+  let inspectedItem: GameItem | null = null;
+  let inspectedEntryId: string | null = null;
+  let inspectedSlotName: EquipSlot | null = null;
 
-  const equippedForSelectedSlot =
-    selectedItem?.slot && activeLoadout[selectedItem.slot]
-      ? ITEMS_CATALOG[activeLoadout[selectedItem.slot]!]
+  if (inspected?.source === 'slot' && inspected.slot) {
+    const itemId = activeLoadout[inspected.slot];
+    if (itemId) {
+      inspectedItem = ITEMS_CATALOG[itemId] ?? null;
+      inspectedSlotName = inspected.slot;
+    }
+  } else if (inspected?.source === 'bag' && inspected.instanceId) {
+    const found = state.backpack.find((e) => e.instanceId === inspected.instanceId);
+    if (found) {
+      inspectedEntryId = found.instanceId;
+      inspectedItem = ITEMS_CATALOG[found.itemId] ?? null;
+    }
+  }
+
+  if (!inspectedItem && filteredItems[0]) {
+    inspectedEntryId = filteredItems[0].instanceId;
+    inspectedItem = ITEMS_CATALOG[filteredItems[0].itemId] ?? null;
+  }
+
+  const equippedForComparison =
+    !inspectedSlotName && inspectedItem?.slot && activeLoadout[inspectedItem.slot]
+      ? ITEMS_CATALOG[activeLoadout[inspectedItem.slot]!]
       : undefined;
 
   const handleUnequipAll = () => {
@@ -253,10 +118,39 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({ onClose }) => {
     }
   };
 
-  const handleEquipSlotAction = (slot: EquipSlot) => {
-    if (activeLoadout[slot]) {
-      gameStore.unequipSlot(slot);
-    }
+  const renderPaperdollSlot = (
+    slot: EquipSlot,
+    areaClass: string,
+    wPx: number,
+    hPx: number,
+    cols: number,
+    rows: number
+  ) => {
+    const itemId = activeLoadout[slot];
+    const item = itemId ? ITEMS_CATALOG[itemId] : null;
+    const isInspected = inspectedSlotName === slot;
+    const src = item ? renderItemMicroAsciiDataUrl(item, wPx, hPx, cols, rows) : null;
+
+    return (
+      <button
+        key={slot}
+        type="button"
+        className={`arpg-slot ${areaClass}${isInspected ? ' arpg-slot--active' : ''}`}
+        onMouseEnter={() => setInspected({ source: 'slot', slot })}
+        onFocus={() => setInspected({ source: 'slot', slot })}
+        onClick={() => {
+          if (item) gameStore.unequipSlot(slot);
+        }}
+        title={item ? `${item.name} (Klik untuk melepas ke Bag)` : `Slot ${EQUIP_SLOT_LABELS[slot]} kosong`}
+      >
+        <span className="arpg-slot-label">{EQUIP_SLOT_LABELS[slot]}</span>
+        {src ? (
+          <img src={src} alt={item!.name} className="arpg-slot-img" />
+        ) : (
+          <span className="arpg-slot-empty">[KOSONG]</span>
+        )}
+      </button>
+    );
   };
 
   return (
@@ -269,12 +163,13 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({ onClose }) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-frame">
+      <div className="modal-frame arpg-modal">
+        {/* Top Bar (Reference 9 header!) */}
         <div className="ascii-panel-header">
           <span id="backpack-modal-title">
-            EQUIPMENT PAPERDOLL &amp; BACKPACK [{preset.name.toUpperCase()} / {preset.horseName}]
+            {state.playerName.toUpperCase()} · {preset.name.toUpperCase()} ({preset.horseName})
           </span>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
               className={`ascii-btn${state.activeClass === 'samurai' ? ' ascii-btn--active' : ''}`}
@@ -296,199 +191,195 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({ onClose }) => {
             >
               Valkyrie
             </button>
-            <button type="button" className="ascii-btn" onClick={onClose} aria-label="Tutup Backpack">
-              [Esc] Tutup
+            <button type="button" className="ascii-btn ascii-btn--danger" onClick={handleUnequipAll}>
+              Lepas Semua
+            </button>
+            <button type="button" className="ascii-btn" onClick={onClose} aria-label="Tutup Inventory">
+              close (Esc)
             </button>
           </div>
         </div>
 
-        <div className="modal-body backpack-layout">
-          {/* LEFT: Live ASCII Paperdoll Silhouette + 9 Modular Equipment Slots */}
-          <section aria-label="Slot Equipment Terpasang">
-            <pre
-              style={{
-                padding: '8px 10px',
-                marginBottom: 8,
-                background: '#05080e',
-                border: '1px solid var(--border-bright)',
-                color: 'var(--accent-amber)',
-                fontSize: 11,
-                lineHeight: 1.2,
-                textAlign: 'center',
-                overflowX: 'auto',
-              }}
-              aria-label="Pratinjau ASCII Karakter dan Kuda"
-            >
-              {livePaperdoll}
-            </pre>
-
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: 6,
-              }}
-            >
-              <strong style={{ fontSize: 11 }}>9 SLOT TERPASANG (Klik untuk Lepas)</strong>
-              <button
-                type="button"
-                className="ascii-btn ascii-btn--danger"
-                style={{ minHeight: 26, padding: '2px 8px', fontSize: 11 }}
-                onClick={handleUnequipAll}
-              >
-                Lepas Semua
-              </button>
+        <div className="arpg-body">
+          {/* TOP: Spatial Paperdoll (9 slots + floating Inspector Tooltip side-by-side!) */}
+          <div className="arpg-paperdoll-wrap">
+            <div className="arpg-paperdoll-grid" aria-label="Slot Equipment Terpasang">
+              {renderPaperdollSlot('mainHand', 'arpg-area-main', 96, 148, 22, 32)}
+              {renderPaperdollSlot('shoulders', 'arpg-area-sh', 64, 58, 16, 14)}
+              {renderPaperdollSlot('head', 'arpg-area-head', 82, 74, 20, 18)}
+              {renderPaperdollSlot('back', 'arpg-area-back', 64, 58, 16, 14)}
+              {renderPaperdollSlot('chest', 'arpg-area-chest', 96, 114, 22, 26)}
+              {renderPaperdollSlot('offHand', 'arpg-area-off', 96, 148, 22, 32)}
+              {renderPaperdollSlot('hands', 'arpg-area-hands', 92, 62, 22, 14)}
+              {renderPaperdollSlot('legs', 'arpg-area-legs', 96, 74, 22, 18)}
+              {renderPaperdollSlot('mountGear', 'arpg-area-mount', 92, 62, 22, 14)}
             </div>
 
-            <div className="paperdoll-grid">
-              {EQUIP_SLOT_ORDER.map((slot) => {
-                const itemId = activeLoadout[slot];
-                const item = itemId ? ITEMS_CATALOG[itemId] : null;
-                return (
-                  <button
-                    key={slot}
-                    type="button"
-                    className="equip-slot-row"
-                    onClick={() => handleEquipSlotAction(slot)}
-                    disabled={!item}
-                    title={item ? `Klik untuk melepas ${item.name} ke Backpack` : `Slot ${slot} kosong`}
-                  >
-                    <span className="equip-slot-label">{EQUIP_SLOT_LABELS[slot]}</span>
-                    <span
-                      className={`equip-slot-item ${item ? `rarity-${item.rarity}` : ''}`}
-                      style={!item ? { color: 'var(--text-muted)', fontWeight: 400 } : undefined}
+            {/* Crisp ARPG Item Tooltip Card (Reference 9 "Sharp Blade of Ice" style!) */}
+            <aside className="arpg-tooltip" aria-label="Detail Equipment">
+              {inspectedItem ? (
+                <>
+                  <div className={`arpg-tooltip-title rarity-${inspectedItem.rarity}`}>
+                    {inspectedItem.name}
+                  </div>
+                  <div className="arpg-tooltip-meta">
+                    {inspectedItem.rarity},{' '}
+                    {inspectedItem.slot ? EQUIP_SLOT_LABELS[inspectedItem.slot].toLowerCase() : inspectedItem.category}
+                    {inspectedItem.classLock
+                      ? ` · ${CLASS_PRESETS[inspectedItem.classLock].name}`
+                      : ' · Universal'}
+                  </div>
+
+                  {inspectedItem.slot && (
+                    <div className="arpg-tooltip-stats">
+                      {formatStatLine(inspectedItem.stats, equippedForComparison?.stats).map((line) => (
+                        <span key={line} className="arpg-stat-pill">
+                          {line}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <p className="arpg-tooltip-desc">{inspectedItem.description}</p>
+
+                  <div className="arpg-tooltip-actions">
+                    {inspectedSlotName ? (
+                      <>
+                        <span className="arpg-tooltip-hint">terpasang</span>
+                        <button
+                          type="button"
+                          className="ascii-btn ascii-btn--danger"
+                          onClick={() => gameStore.unequipSlot(inspectedSlotName!)}
+                        >
+                          Lepas ke Bag
+                        </button>
+                      </>
+                    ) : inspectedEntryId ? (
+                      <>
+                        <span className="arpg-tooltip-hint">di dalam bag</span>
+                        {inspectedItem.classLock && inspectedItem.classLock !== state.activeClass ? (
+                          <button
+                            type="button"
+                            className="ascii-btn ascii-btn--primary"
+                            onClick={() => {
+                              gameStore.switchClass(inspectedItem!.classLock!);
+                              gameStore.useInventoryItem(inspectedEntryId!);
+                            }}
+                          >
+                            Ganti ke {CLASS_PRESETS[inspectedItem.classLock].name} &amp; Pasang
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ascii-btn ascii-btn--primary"
+                            onClick={() => gameStore.useInventoryItem(inspectedEntryId!)}
+                          >
+                            {inspectedItem.slot
+                              ? 'Pasang Equipment'
+                              : inspectedItem.category === 'skillTome'
+                              ? 'Pelajari Skill'
+                              : 'Gunakan'}
+                          </button>
+                        )}
+                      </>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <div className="empty-state">Arahkan kursor atau pilih item untuk melihat detail.</div>
+              )}
+            </aside>
+          </div>
+
+          {/* MIDDLE: Horizontal ARPG Stat Strip (Reference 9 middle bar!) */}
+          <div className="arpg-stat-strip" aria-label="Ringkasan Statistik Karakter">
+            <span>
+              level <strong>{state.level}</strong>
+            </span>
+            <span>
+              XP <code style={{ color: 'var(--accent-amber)' }}>{renderSmallBar(state.xp, state.xpToNext)}</code>{' '}
+              {state.xp}/{state.xpToNext}
+            </span>
+            <span>
+              HP <strong style={{ color: 'var(--semantic-crimson)' }}>{state.hp}/{state.stats.maxHp}</strong>
+            </span>
+            <span>
+              MP <strong style={{ color: 'var(--semantic-ice)' }}>{state.mp}/{state.stats.maxMp}</strong>
+            </span>
+            <span>
+              ATK <strong>{state.stats.atk}</strong>
+            </span>
+            <span>
+              DEF <strong>{state.stats.def}</strong>
+            </span>
+            <span>
+              CRIT <strong>{state.stats.crit}%</strong>
+            </span>
+            <span>
+              SPD <strong>{state.stats.spd}</strong>
+            </span>
+            <span>
+              GS <strong>{state.stats.gearScore}</strong>
+            </span>
+          </div>
+
+          {/* BOTTOM: 10-Column Micro-ASCII Bag Grid (Reference 9 lower panel!) */}
+          <section aria-label="Grid Backpack">
+            <div className="arpg-bag-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <strong>Bag {state.backpack.length}/60</strong>
+                <div className="filter-tabs" style={{ marginBottom: 0 }} role="tablist">
+                  {FILTER_TABS.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={filter === t.id}
+                      className={`ascii-btn${filter === t.id ? ' ascii-btn--active' : ''}`}
+                      style={{ minHeight: 24, padding: '1px 8px', fontSize: 11 }}
+                      onClick={() => setFilter(t.id)}
                     >
-                      {item ? item.name : '[Kosong]'}
-                    </span>
-                    {item && (
-                      <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>[Lepas]</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="stat-summary-grid" style={{ marginTop: 8 }}>
-              <div>ATK: <strong>{state.stats.atk}</strong></div>
-              <div>DEF: <strong>{state.stats.def}</strong></div>
-              <div>HP: <strong>{state.stats.maxHp}</strong></div>
-              <div>MP: <strong>{state.stats.maxMp}</strong></div>
-              <div>CRIT: <strong>{state.stats.crit}%</strong></div>
-              <div>SPD: <strong>{state.stats.spd}</strong></div>
-            </div>
-          </section>
-
-          {/* RIGHT: Shared Backpack Inventory with 5-Line ASCII Equipment Art */}
-          <section aria-label="Isi Backpack">
-            <div className="filter-tabs" role="tablist" aria-label="Filter Kategori Item">
-              {FILTER_TABS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === t.id}
-                  className={`ascii-btn${filter === t.id ? ' ascii-btn--active' : ''}`}
-                  style={{ minHeight: 28, padding: '3px 9px', fontSize: 11 }}
-                  onClick={() => setFilter(t.id)}
-                >
-                  {t.label}
-                </button>
-              ))}
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                Hover = detail · Klik = pilih · Klik Ganda = pasang/gunakan
+              </span>
             </div>
 
             {filteredItems.length === 0 ? (
               <div className="empty-state">
-                Tidak ada item pada kategori ini di Backpack. Kalahkan musuh di Ruined Castle Grounds
-                atau lepas equipment terpasang untuk mengisinya.
+                Tidak ada item pada kategori ini di Bag. Kalahkan musuh atau lepas equipment dari slot di atas.
               </div>
             ) : (
-              <div className="inv-grid">
+              <div className="arpg-bag-grid">
                 {filteredItems.map((entry) => {
                   const item = ITEMS_CATALOG[entry.itemId];
                   if (!item) return null;
                   const wrongClass = Boolean(item.classLock && item.classLock !== state.activeClass);
-                  const isSelected = selectedEntry?.instanceId === entry.instanceId;
+                  const isSel = inspectedEntryId === entry.instanceId && !inspectedSlotName;
+                  const spriteSrc = renderItemMicroAsciiDataUrl(item, 60, 60, 18, 18);
+
                   return (
                     <button
                       key={entry.instanceId}
                       type="button"
-                      className={`inv-card${isSelected ? ' inv-card--selected' : ''}`}
-                      onClick={() => setSelectedInstanceId(entry.instanceId)}
+                      className={`arpg-bag-tile rarity-border-${item.rarity}${
+                        isSel ? ' arpg-bag-tile--selected' : ''
+                      }${wrongClass ? ' arpg-bag-tile--locked' : ''}`}
+                      onMouseEnter={() => setInspected({ source: 'bag', instanceId: entry.instanceId })}
+                      onFocus={() => setInspected({ source: 'bag', instanceId: entry.instanceId })}
+                      onClick={() => setInspected({ source: 'bag', instanceId: entry.instanceId })}
                       onDoubleClick={() => gameStore.useInventoryItem(entry.instanceId)}
+                      title={`${item.name} (Klik ganda untuk ${item.slot ? 'pasang' : 'gunakan'})`}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
-                        <span className={`rarity-${item.rarity}`} style={{ fontSize: 11, fontWeight: 700 }}>
-                          {item.name}
-                        </span>
-                        {entry.quantity > 1 && (
-                          <span style={{ fontSize: 10, color: 'var(--accent-amber)' }}>
-                            x{entry.quantity}
-                          </span>
-                        )}
-                      </div>
-                      <pre className="inv-ascii">{item.asciiArt.join('\n')}</pre>
-                      <div style={{ fontSize: 10, color: wrongClass ? 'var(--semantic-crimson)' : 'var(--text-muted)' }}>
-                        {item.slot ? EQUIP_SLOT_LABELS[item.slot] : item.category.toUpperCase()}
-                        {item.classLock ? ` | ${CLASS_PRESETS[item.classLock].name}` : ''}
-                      </div>
+                      <img src={spriteSrc} alt={item.name} className="arpg-bag-img" />
+                      {entry.quantity > 1 && <span className="arpg-bag-qty">x{entry.quantity}</span>}
                     </button>
                   );
                 })}
-              </div>
-            )}
-
-            {selectedEntry && selectedItem && (
-              <div className="inspector-box">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <div>
-                    <strong className={`rarity-${selectedItem.rarity}`} style={{ fontSize: 13 }}>
-                      {selectedItem.name}
-                    </strong>
-                    <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--text-muted)' }}>
-                      [{selectedItem.rarity.toUpperCase()}]
-                      {selectedItem.classLock
-                        ? ` Khusus ${CLASS_PRESETS[selectedItem.classLock].name}`
-                        : ' Universal'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {selectedItem.classLock && selectedItem.classLock !== state.activeClass ? (
-                      <button
-                        type="button"
-                        className="ascii-btn ascii-btn--primary"
-                        onClick={() => {
-                          gameStore.switchClass(selectedItem.classLock!);
-                          gameStore.useInventoryItem(selectedEntry.instanceId);
-                        }}
-                      >
-                        Ganti ke {CLASS_PRESETS[selectedItem.classLock].name} &amp; Pasang
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="ascii-btn ascii-btn--primary"
-                        onClick={() => gameStore.useInventoryItem(selectedEntry.instanceId)}
-                      >
-                        {selectedItem.slot
-                          ? 'Pasang Equipment'
-                          : selectedItem.category === 'skillTome'
-                          ? 'Pelajari Skill'
-                          : 'Gunakan'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{selectedItem.description}</p>
-
-                {selectedItem.slot && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 11, color: 'var(--semantic-moss)' }}>
-                    {formatStatDelta(selectedItem.stats, equippedForSelectedSlot?.stats).map((line) => (
-                      <span key={line}>{line}</span>
-                    ))}
-                  </div>
-                )}
               </div>
             )}
           </section>

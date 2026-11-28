@@ -47,7 +47,9 @@ export type ZoneWaypointId =
   | 'sanctuary'
   | 'village'
   | 'arena'
-  | 'shogun';
+  | 'shogun'
+  | 'cave'
+  | 'spider';
 
 export class GameEngine {
   private container: HTMLElement;
@@ -124,25 +126,25 @@ export class GameEngine {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x05080f);
-    // Light atmospheric depth fog so expanded 6-zone landmarks stay sharp in ASCII
-    this.scene.fog = new THREE.FogExp2(0x060a12, 0.0078);
+    this.scene.background = new THREE.Color(0x04070d);
+    // Crisp dark-fantasy atmospheric fog preserving micro-ASCII depth contrast
+    this.scene.fog = new THREE.FogExp2(0x04070d, 0.0068);
 
     this.camera = new THREE.PerspectiveCamera(32, width / height, 0.5, 290);
 
-    // Rich high-contrast Dark-Fantasy Moonlight Lighting tuned for dense readable ASCII
-    const hemi = new THREE.HemisphereLight(0x7ca0cc, 0x263245, 1.48);
+    // High-contrast Chiaroscuro Moonlight Lighting tuned to References 1-8
+    const hemi = new THREE.HemisphereLight(0x6b8eb8, 0x1c2638, 1.38);
     this.scene.add(hemi);
 
-    const moonDir = new THREE.DirectionalLight(0xe4f1ff, 2.35);
-    moonDir.position.set(-28, 42, 30);
+    const moonDir = new THREE.DirectionalLight(0xecf5ff, 2.55);
+    moonDir.position.set(-32, 46, 28);
     this.scene.add(moonDir);
 
-    const rimDir = new THREE.DirectionalLight(0x9abde6, 1.05);
+    const rimDir = new THREE.DirectionalLight(0x8bb4e8, 1.15);
     rimDir.position.set(32, 24, -34);
     this.scene.add(rimDir);
 
-    // Build Expanded 6-Zone Seamless World
+    // Build Expanded Seamless World
     const terrain = buildTerrainAndProps();
     this.scene.add(terrain.group);
     this.obstacles = terrain.obstacles;
@@ -161,8 +163,10 @@ export class GameEngine {
     this.water = new WaterReflectionSystem(195);
     this.scene.add(this.water.mesh);
 
-    this.grass = new GrassField(13500);
+    this.grass = new GrassField(22000);
     this.scene.add(this.grass.mesh);
+    this.scene.add(this.grass.wildflowerMesh);
+    this.scene.add(this.grass.moonbeams);
     this.scene.add(this.grass.fireflies);
 
     // Entities
@@ -277,6 +281,8 @@ export class GameEngine {
       village: [VILLAGE_POS.x + 2, VILLAGE_POS.z - 2],
       arena: [RUINS_POS.x - 10, RUINS_POS.z + 2],
       shogun: [SHOGUN_ALTAR_POS.x - 12, SHOGUN_ALTAR_POS.z - 8],
+      cave: [-4.5, -18.5],
+      spider: [8.0, 26.5],
     };
     const [tx, tz] = coords[zone];
     this.playerPos.set(tx, getEntityGroundY(tx, tz), tz);

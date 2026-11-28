@@ -6,6 +6,7 @@ import {
   ObstacleCircle,
   RUINS_POS,
   SHOGUN_ALTAR_POS,
+  SPIDER_LAIR_POS,
   VILLAGE_POS,
 } from './WorldBuilder';
 
@@ -387,5 +388,52 @@ export function buildVillageAndRuins(obstacles: ObstacleCircle[]): {
   }
 
   group.add(altar);
+
+  // =========================================================================
+  // REGION 7 (SOUTH-EAST WOODS): GLOWING SILVERY SPIDERWEBS & ARACHNE LAIR (Ref 4!)
+  // =========================================================================
+  const spX = SPIDER_LAIR_POS.x;
+  const spZ = SPIDER_LAIR_POS.z;
+  const spY = getTerrainHeight(spX, spZ);
+  const webMat = new THREE.MeshBasicMaterial({
+    color: 0xb8d4f0,
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+  });
+
+  const webSpecs: [number, number, number, number, number][] = [
+    [spX - 4.2, spY + 1.4, spZ - 3.6, 3.4, 0.35],
+    [spX + 4.8, spY + 1.5, spZ - 2.4, 3.1, -0.5],
+    [spX - 2.6, spY + 1.3, spZ + 4.4, 2.8, 0.85],
+    [spX + 3.0, spY + 0.35, spZ + 3.2, 3.8, 0.15],
+  ];
+  for (let w = 0; w < webSpecs.length; w++) {
+    const [wx, wy, wz, radius, ry] = webSpecs[w];
+    const web = new THREE.Group();
+    web.position.set(wx, wy, wz);
+    web.rotation.y = ry;
+    if (w === 3) web.rotation.x = -Math.PI * 0.42;
+
+    // 8 radial silk spokes
+    for (let sp = 0; sp < 8; sp++) {
+      const ang = (sp / 8) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, radius * 2.0, 0.04), webMat);
+      spoke.rotation.z = ang;
+      web.add(spoke);
+    }
+    // 3 concentric polygonal silk rings
+    for (let rg = 1; rg <= 3; rg++) {
+      const r = (rg / 3) * radius * 0.92;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.045, r + 0.045, 8), webMat);
+      web.add(ring);
+    }
+    group.add(web);
+  }
+
+  const lairLight = new THREE.PointLight(0xa6ccf2, 16, 22, 1.5);
+  lairLight.position.set(spX, spY + 4.8, spZ);
+  group.add(lairLight);
+
   return { group, flames };
 }
