@@ -328,13 +328,17 @@ export function buildTerrainAndProps(): WorldBuildResult {
 
   // === 1. CURVED WOODEN MOON-BRIDGE & CYPRESS LANTERN ISLET ===
   const woodMat = new THREE.MeshStandardMaterial({
-    color: 0x805f45,
+    color: 0xd9b89c,
     map: textures.timberWood,
-    roughness: 0.78,
+    roughness: 0.76,
+    emissive: 0x523b28,
+    emissiveIntensity: 0.38,
   });
   const railMat = new THREE.MeshStandardMaterial({
-    color: 0x9c3630,
-    roughness: 0.62,
+    color: 0xe6554c,
+    roughness: 0.58,
+    emissive: 0x6e201b,
+    emissiveIntensity: 0.42,
   });
   const lanternGlowMat = new THREE.MeshStandardMaterial({
     color: 0xffe096,
@@ -342,9 +346,11 @@ export function buildTerrainAndProps(): WorldBuildResult {
     emissiveIntensity: 1.5,
   });
   const stoneMat = new THREE.MeshStandardMaterial({
-    color: 0x566475,
+    color: 0xd0dcf0,
     map: textures.stoneBrick,
-    roughness: 0.82,
+    roughness: 0.78,
+    emissive: 0x4b5c78,
+    emissiveIntensity: 0.38,
   });
 
   const bridgeGroup = new THREE.Group();
