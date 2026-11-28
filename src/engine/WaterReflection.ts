@@ -217,30 +217,39 @@ export class WaterReflectionSystem {
 
           // World-anchored moon mirror image: fixed on the lake, never follows camera or player
           float cosMoon = 1.0;
-          float moonAngRadius = 4.2;
+          float moonAngRadius = 4.7;
           vec2 moonLocal = p - uMoonWorldPos;
-          // Gentle horizontal shear only (keeps lunar surface crisp), plus soft ripple refraction
-          float shear = sin(moonLocal.y * 5.5 - uTime * 1.6 + flowVal * 1.4) * 0.05
-                      + sin(moonLocal.y * 11.0 + uTime * 2.1) * 0.02;
-          vec2 moonUv = vec2((moonLocal.x + shear + rippleDistort.x * 6.0) / moonAngRadius,
-                             (-moonLocal.y + rippleDistort.y * 6.0) / (moonAngRadius * 0.80));
+          float shear = sin(moonLocal.y * 5.5 - uTime * 1.6 + flowVal * 1.4) * 0.04
+                      + sin(moonLocal.y * 11.0 + uTime * 2.1) * 0.015;
+          vec2 moonUv = vec2((moonLocal.x + shear + rippleDistort.x * 5.0) / moonAngRadius,
+                             (-moonLocal.y + rippleDistort.y * 5.0) / (moonAngRadius * 0.80));
           float moonRad = length(moonUv);
 
           vec4 moonTexel = vec4(0.0);
           if (moonRad < 1.04) {
             moonTexel = texture2D(tMoonMap, moonUv * 0.5 + 0.5);
           }
-          // Boost lunar contrast so maria and craters read clearly through ASCII sampling
-          vec3 lunarRgb = pow(clamp(moonTexel.rgb, 0.0, 1.0), vec3(1.55)) * 1.45;
-          float rippleTransmission = 0.90 + 0.10 * sin(moonLocal.y * 9.0 - uTime * 2.4 + fineFlow * 2.0);
-          vec3 moonDiscCol = lunarRgb * (moonTexel.a * rippleTransmission);
-          float moonHalo = exp(-moonRad * 1.75) * 0.14;
+          // High-contrast lunar disc: bright white highlands, deep dark maria, crisp limb (like the reference)
+          float lunarLum = dot(moonTexel.rgb, vec3(0.299, 0.587, 0.114));
+          float lunarTone = smoothstep(0.26, 0.74, lunarLum);
+          float lunarGrain = noise2D(moonUv * 46.0 + vec2(uTime * 0.05, 0.0));
+          vec3 lunarRgb = vec3(0.93, 0.96, 1.0) * (0.06 + lunarTone * 1.12) * (0.88 + 0.24 * lunarGrain);
+          float moonAlpha = smoothstep(0.25, 0.70, moonTexel.a);
+          float rippleTransmission = 0.93 + 0.07 * sin(moonLocal.y * 9.0 - uTime * 2.4 + fineFlow * 2.0);
+          vec3 moonDiscCol = lunarRgb * (moonAlpha * rippleTransmission);
+          float moonHalo = exp(-moonRad * 1.75) * 0.10;
 
-          // Drifting translucent night clouds anchored in world space
-          vec2 skyUv = p * 0.12;
-          float cloudVal = fbm(skyUv * 1.75 + vec2(uTime * 0.025, -uTime * 0.007));
-          float cloudWisp = smoothstep(0.55, 0.80, cloudVal) * exp(-moonRad * 0.32) * 0.7;
-          float silverLining = cloudWisp * exp(-moonRad * 0.85) * 0.36;
+          // Reflected cloud bands in world space: grainy horizontal streaks above, beside and across the moon
+          vec2 cq = moonLocal;
+          float cDrift = uTime * 0.10;
+          float cn = fbm(vec2(cq.x * 0.17 - cDrift, cq.y * 0.85));
+          float cGrain = noise2D(vec2(cq.x * 3.4 - cDrift * 4.0, cq.y * 5.6));
+          float band1 = exp(-pow((cq.y + 5.9 + sin(cq.x * 0.28) * 0.5) / 1.05, 2.0)) * exp(-pow((cq.x + 3.8) / 9.5, 2.0));
+          float band2 = exp(-pow((cq.y + 0.9) / 0.85, 2.0)) * exp(-pow((cq.x + 7.0) / 7.5, 2.0));
+          float band3 = exp(-pow((cq.y - 4.6 - cq.x * 0.10) / 1.35, 2.0)) * exp(-pow((cq.x - 0.8) / 10.0, 2.0));
+          float cloudBands = clamp(band1 + band2 * 0.9 + band3, 0.0, 1.2);
+          float cloudWisp = clamp(smoothstep(0.28, 0.64, cn * 0.85 + cGrain * 0.32) * cloudBands, 0.0, 1.0);
+          float silverLining = 0.0;
 
           // Channel-fitted curvilinear river filaments parallel to banks + calm Mirror Lake core
           float gCenter = -45.0 + (p.y + 38.0) * 0.48 + sin(p.y * 0.08) * 2.2;
@@ -323,9 +332,9 @@ export class WaterReflectionSystem {
           float skyMask = 1.0 - smoothstep(0.025, 0.12, reflObjLuma);
 
           vec3 waterCol = deepWater;
-          vec3 moonCol = vec3(0.84, 0.90, 0.98) * (moonDiscCol + vec3(moonHalo));
-          vec3 cloudCol = vec3(0.26, 0.33, 0.45) * cloudWisp * 0.34 + vec3(0.75, 0.84, 0.96) * silverLining;
-          vec3 skyReflection = (moonCol * (1.0 - cloudWisp * 0.52) + cloudCol + vec3(0.78, 0.86, 0.96) * glitterPath) * skyMask;
+          vec3 moonCol = moonDiscCol + vec3(0.84, 0.90, 0.98) * moonHalo;
+          vec3 cloudGrey = vec3(0.80, 0.84, 0.90) * (0.60 + 0.40 * cGrain);
+          vec3 skyReflection = (moonCol * (1.0 - cloudWisp * 0.55) + cloudGrey * cloudWisp * 0.78 + vec3(0.78, 0.86, 0.96) * glitterPath) * skyMask;
 
           waterCol += skyReflection * uReflectionEnabled;
           waterCol += vec3(0.78, 0.86, 0.96) * riverMoonGlint * uReflectionEnabled;
