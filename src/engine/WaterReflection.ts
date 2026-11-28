@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getWorldTextures } from '../world/ProceduralTextures';
 
 export const WATER_LEVEL = 0.0;
 const MAX_RIPPLES = 32;
@@ -48,7 +49,8 @@ export class WaterReflectionSystem {
         uBoulders: { value: this.boulders },
         uWaterfallPosA: { value: new THREE.Vector2(-32.0, -36.0) },
         uWaterfallPosB: { value: new THREE.Vector2(-16.5, -38.5) },
-        uMoonReflectPos: { value: new THREE.Vector2(-4.8, -5.2) },
+        tMoonMap: { value: getWorldTextures().fullMoon },
+        uMoonDir: { value: new THREE.Vector3(-0.08, 0.655, -0.751).normalize() },
       },
       vertexShader: /* glsl */ `
         uniform mat4 uReflectVP;
@@ -72,7 +74,8 @@ export class WaterReflectionSystem {
         uniform vec4 uBoulders[${MAX_BOULDERS}];
         uniform vec2 uWaterfallPosA;
         uniform vec2 uWaterfallPosB;
-        uniform vec2 uMoonReflectPos;
+        uniform sampler2D tMoonMap;
+        uniform vec3 uMoonDir;
 
         varying vec3 vWorldPos;
         varying vec4 vReflectClip;
@@ -139,54 +142,6 @@ export class WaterReflectionSystem {
           return normalize(baseFlow + jetA * (1.35 * (1.0 - lakeCalm * 0.5)) + jetB * 0.95);
         }
 
-        float lunarSeaMask(vec2 uv, vec2 center, vec2 radii, float angle, float warp) {
-          float ca = cos(angle);
-          float sa = sin(angle);
-          vec2 d = uv - center;
-          vec2 r = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y) / radii;
-          return 1.0 - smoothstep(0.62, 1.18, length(r) + warp);
-        }
-
-        float sampleLunarSurface(vec2 mUv) {
-          float r2 = dot(mUv, mUv);
-          float sphereZ = sqrt(max(0.0, 1.0 - r2));
-          vec2 sphUv = mUv / (0.68 + 0.32 * sphereZ);
-          float limb = pow(clamp(sphereZ, 0.0, 1.0), 0.34);
-
-          float wA = (fbm(sphUv * 3.6 + vec2(1.2, -0.7)) - 0.5) * 0.28;
-          float wB = (fbm(sphUv * 7.2 + vec2(-2.1, 3.4)) - 0.5) * 0.14;
-          float warp = wA + wB;
-
-          // Authentic Near-Side Lunar Maria (dark basaltic plains like real Full Moon)
-          float maria = 0.0;
-          maria += lunarSeaMask(sphUv, vec2(-0.26, 0.30), vec2(0.28, 0.24), 0.20, warp);
-          maria += lunarSeaMask(sphUv, vec2(-0.54, 0.04), vec2(0.24, 0.36), -0.25, warp);
-          maria += lunarSeaMask(sphUv, vec2(0.18, 0.30), vec2(0.20, 0.19), 0.15, warp);
-          maria += lunarSeaMask(sphUv, vec2(0.36, 0.04), vec2(0.22, 0.18), -0.30, warp);
-          maria += lunarSeaMask(sphUv, vec2(0.54, -0.14), vec2(0.16, 0.18), 0.40, warp);
-          maria += lunarSeaMask(sphUv, vec2(0.64, 0.26), vec2(0.11, 0.10), 0.10, warp);
-          maria += lunarSeaMask(sphUv, vec2(-0.22, -0.34), vec2(0.22, 0.18), -0.40, warp);
-          float seaWeight = clamp(maria, 0.0, 1.0);
-
-          float microDetail = fbm(sphUv * 12.5 + vec2(4.2, -1.9));
-          float finePits = noise2D(sphUv * 24.0);
-          float highlandAlbedo = mix(0.84, 1.06, microDetail * 0.70 + finePits * 0.30);
-          float mariaAlbedo = mix(0.24, 0.50, microDetail * 0.75 + finePits * 0.25);
-          float baseAlbedo = mix(highlandAlbedo, mariaAlbedo, seaWeight * 0.88);
-
-          vec2 tycho = sphUv - vec2(0.10, -0.58);
-          float tychoAng = atan(tycho.y, tycho.x);
-          float tychoRays = pow(0.5 + 0.5 * sin(tychoAng * 13.0 + noise2D(sphUv * 8.0) * 1.8), 3.0) * exp(-length(tycho) * 1.45);
-          float tychoRim = exp(-pow((length(tycho) - 0.045) * 28.0, 2.0));
-
-          vec2 coper = sphUv - vec2(-0.24, 0.06);
-          float coperAng = atan(coper.y, coper.x);
-          float coperRays = pow(0.5 + 0.5 * cos(coperAng * 9.0 + noise2D(sphUv * 9.0) * 1.4), 3.0) * exp(-length(coper) * 2.2);
-
-          float lunarBright = clamp(baseAlbedo + tychoRays * 0.24 + tychoRim * 0.28 + coperRays * 0.20, 0.18, 1.15);
-          return lunarBright * mix(0.46, 1.08, limb);
-        }
-
         void main() {
           vec2 projUv = (vReflectClip.xy / max(vReflectClip.w, 0.0001)) * 0.5 + 0.5;
           vec2 p = vWorldPos.xz;
@@ -248,18 +203,40 @@ export class WaterReflectionSystem {
           // Deep obsidian mirror water base (keeps reflections and white rapids sharp!)
           vec3 deepWater = vec3(0.008, 0.015, 0.028);
 
-          // Reflected Realistic Full Moon + Backlit Night Clouds in Open Mirror Lake
-          vec2 rippleWarp = vec2(advWaveA * 0.11 + rippleDistort.x * 16.0, advWaveB * 0.08 + rippleDistort.y * 16.0);
-          vec2 moonDelta = (p - uMoonReflectPos) + rippleWarp;
-          vec2 mUv = vec2(moonDelta.x, -moonDelta.y * 0.76) / 4.05;
-          float moonRad = length(mUv);
-          float moonDisc = smoothstep(1.02, 0.94, moonRad);
-          float moonTexture = moonDisc > 0.005 ? sampleLunarSurface(mUv) : 0.0;
-          float moonHalo = exp(-moonRad * 1.45) * 0.20;
+          // True 3D optical sky-ray reflection: R = reflect(viewDir, waterNormal)
+          vec3 viewDir = normalize(vWorldPos - cameraPosition);
+          float hRipple = sin(p.y * 9.0 - uTime * 2.5 + flowVal * 2.6) * 0.013
+                        + sin(p.y * 18.5 + p.x * 1.2 - uTime * 3.8) * 0.006;
+          float sideWave = cos(p.x * 3.8 + flowVal * 2.2 - uTime * 1.9) * 0.005;
+          vec3 reflNormal = normalize(vec3(
+            sideWave + hRipple * 0.85 + rippleDistort.x * 2.6,
+            1.0,
+            hRipple * 0.42 + rippleDistort.y * 2.6
+          ));
+          vec3 R = reflect(viewDir, reflNormal);
 
-          float cloudVal = fbm(p * 0.105 + vec2(uTime * 0.065, -uTime * 0.018));
-          float cloudBand = smoothstep(0.52, 0.78, cloudVal) * exp(-length(p - uMoonReflectPos) * 0.045);
-          float silverLining = cloudBand * exp(-moonRad * 0.75) * 0.42;
+          vec3 moonDir = normalize(uMoonDir);
+          vec3 moonRight = normalize(cross(moonDir, vec3(0.0, 1.0, 0.0)));
+          vec3 moonUp = cross(moonRight, moonDir);
+          float cosMoon = dot(R, moonDir);
+          vec2 moonLocal = vec2(dot(R, moonRight), dot(R, moonUp)) / max(cosMoon, 0.001);
+          float moonAngRadius = 0.080;
+          vec2 moonUv = moonLocal / moonAngRadius;
+          float moonRad = length(moonUv);
+
+          vec4 moonTexel = vec4(0.0);
+          if (cosMoon > 0.0 && moonRad < 1.05) {
+            moonTexel = texture2D(tMoonMap, moonUv * 0.5 + 0.5);
+          }
+          float rippleTransmission = 0.84 + 0.16 * sin(p.y * 12.0 - uTime * 3.1 + fineFlow * 2.4);
+          vec3 moonDiscCol = moonTexel.rgb * (moonTexel.a * rippleTransmission * 0.82);
+          float moonHalo = exp(-moonRad * 1.75) * 0.16 * step(0.0, cosMoon);
+
+          // Drifting translucent night clouds in reflected sky-ray coordinates
+          vec2 skyUv = R.xz / max(R.y, 0.16);
+          float cloudVal = fbm(skyUv * 1.75 + vec2(uTime * 0.025, -uTime * 0.007));
+          float cloudWisp = smoothstep(0.49, 0.78, cloudVal) * exp(-moonRad * 0.32) * step(0.0, cosMoon);
+          float silverLining = cloudWisp * exp(-moonRad * 0.85) * 0.36;
 
           // Channel-fitted curvilinear river filaments parallel to banks + calm Mirror Lake core
           float gCenter = -45.0 + (p.y + 38.0) * 0.48 + sin(p.y * 0.08) * 2.2;
@@ -330,19 +307,23 @@ export class WaterReflectionSystem {
           float plungeFoamA = exp(-wfDistA * 0.18) * (0.64 + 0.36 * sin(wfDistA * 3.8 - uTime * 6.8));
           float plungeFoamB = exp(-wfDistB * 0.25) * (0.60 + 0.40 * sin(wfDistB * 4.6 - uTime * 5.8));
 
-          float shimmerPath =
-            exp(-pow((p.x - uMoonReflectPos.x) * 0.28, 2.0)) *
-            smoothstep(-6.0, 2.0, p.y - uMoonReflectPos.y) *
-            smoothstep(18.0, 4.0, p.y - uMoonReflectPos.y) *
-            smoothstep(0.45, 0.95, abs(advWaveA)) * 0.22;
+          // Liquid moonlight glitter path + foreground object reflection occlusion
+          float glitterPath =
+            exp(-pow(moonLocal.x / (moonAngRadius * 1.15), 2.0)) *
+            exp(-abs(moonLocal.y) * 2.6) *
+            smoothstep(0.45, 0.96, abs(advWaveA)) * 0.20 * step(0.0, cosMoon);
           float riverMoonGlint = clamp(inWestStream + inEastStream, 0.0, 1.0) * smoothstep(0.62, 0.90, fineFlow) * 0.14;
 
-          vec3 waterCol = deepWater;
-          vec3 moonCol = vec3(0.90, 0.94, 1.00) * (moonDisc * moonTexture * 0.86 + moonHalo);
-          waterCol += moonCol * (1.0 - cloudBand * 0.48) * uReflectionEnabled;
-          waterCol += (vec3(0.28, 0.35, 0.48) * cloudBand * 0.36 + vec3(0.75, 0.84, 0.96) * silverLining) * uReflectionEnabled;
-          waterCol += vec3(0.78, 0.86, 0.96) * (shimmerPath + riverMoonGlint) * uReflectionEnabled;
+          float reflObjLuma = max(reflCol.r, max(reflCol.g, reflCol.b));
+          float skyMask = 1.0 - smoothstep(0.025, 0.12, reflObjLuma);
 
+          vec3 waterCol = deepWater;
+          vec3 moonCol = vec3(0.84, 0.90, 0.98) * (moonDiscCol + vec3(moonHalo));
+          vec3 cloudCol = vec3(0.26, 0.33, 0.45) * cloudWisp * 0.34 + vec3(0.75, 0.84, 0.96) * silverLining;
+          vec3 skyReflection = (moonCol * (1.0 - cloudWisp * 0.52) + cloudCol + vec3(0.78, 0.86, 0.96) * glitterPath) * skyMask;
+
+          waterCol += skyReflection * uReflectionEnabled;
+          waterCol += vec3(0.78, 0.86, 0.96) * riverMoonGlint * uReflectionEnabled;
           waterCol += reflCol * 0.84;
 
           waterCol += vec3(0.74, 0.85, 0.96) * currentStreaks * 0.55;

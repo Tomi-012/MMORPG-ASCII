@@ -28,6 +28,7 @@ export interface WorldTextureSet {
   amberWindow: THREE.CanvasTexture;
   armorPlate: THREE.CanvasTexture;
   treeBark: THREE.CanvasTexture;
+  fullMoon: THREE.CanvasTexture;
 }
 
 let cachedTextures: WorldTextureSet | null = null;
@@ -214,6 +215,9 @@ export function getWorldTextures(): WorldTextureSet {
   }
   const treeBark = finalizeTexture(bC, 2, 4);
 
+  // 10. Photographic 512x512 Near-Side Full Moon (Lunar Maria, Highlands, Craters & Tycho Rays)
+  const fullMoon = createFullMoonTexture();
+
   cachedTextures = {
     terrainDetail,
     cobblestone,
@@ -224,6 +228,199 @@ export function getWorldTextures(): WorldTextureSet {
     amberWindow,
     armorPlate,
     treeBark,
+    fullMoon,
   };
   return cachedTextures;
+}
+
+function createLunarRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function createFullMoonTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const R = 228;
+  const rng = createLunarRng(19690720);
+  const [canvas, ctx] = makeCanvas(size, size);
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Base bright silvery highlands + soft spherical limb darkening toward disc rim
+  const sphereGrad = ctx.createRadialGradient(cx - R * 0.08, cy - R * 0.06, R * 0.08, cx, cy, R);
+  sphereGrad.addColorStop(0.0, '#eef3fb');
+  sphereGrad.addColorStop(0.55, '#dce4f0');
+  sphereGrad.addColorStop(0.84, '#b8c4d8');
+  sphereGrad.addColorStop(0.95, '#7f8da6');
+  sphereGrad.addColorStop(1.0, '#3e4b5e');
+  ctx.fillStyle = sphereGrad;
+  ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+  // Soft painterly organic blotch helper for eroded lunar maria shorelines
+  const paintMottledMare = (
+    nx: number,
+    ny: number,
+    rxFrac: number,
+    ryFrac: number,
+    rot: number,
+    tone: string,
+    subBlobs: number,
+    alpha: number
+  ) => {
+    const px = nx * size;
+    const py = ny * size;
+    const rx = rxFrac * size;
+    const ry = ryFrac * size;
+
+    for (let i = 0; i < subBlobs; i++) {
+      const ang = rot + (rng() - 0.5) * 1.4;
+      const dist = Math.sqrt(rng()) * 0.45;
+      const ox = px + Math.cos(ang) * rx * dist;
+      const oy = py + Math.sin(ang) * ry * dist;
+      const br = Math.max(rx, ry) * (0.45 + rng() * 0.55);
+      const g = ctx.createRadialGradient(ox, oy, br * 0.12, ox, oy, br);
+      g.addColorStop(0, tone);
+      g.addColorStop(0.65, tone);
+      g.addColorStop(1, 'rgba(64, 75, 94, 0)');
+      ctx.save();
+      ctx.globalAlpha = alpha * (0.35 + rng() * 0.45);
+      ctx.translate(ox, oy);
+      ctx.rotate(ang);
+      ctx.scale(1, (ry / Math.max(1, rx)) * (0.8 + rng() * 0.4));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, br, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  };
+
+  // Near-Side Lunar Maria positioned faithfully across the lunar disc
+  paintMottledMare(0.29, 0.45, 0.15, 0.21, -0.25, '#4c596e', 18, 0.62); // Oceanus Procellarum
+  paintMottledMare(0.37, 0.31, 0.135, 0.125, 0.18, '#414d61', 16, 0.72); // Mare Imbrium
+  paintMottledMare(0.46, 0.16, 0.14, 0.036, 0.06, '#505e75', 10, 0.55); // Mare Frigoris
+  paintMottledMare(0.58, 0.33, 0.095, 0.09, 0.12, '#434f63', 12, 0.72); // Mare Serenitatis
+  paintMottledMare(0.65, 0.48, 0.115, 0.10, -0.32, '#455166', 14, 0.68); // Mare Tranquillitatis
+  paintMottledMare(0.75, 0.57, 0.075, 0.095, 0.35, '#4b586d', 10, 0.62); // Mare Fecunditatis
+  paintMottledMare(0.66, 0.63, 0.062, 0.055, -0.2, '#4e5b72', 8, 0.58); // Mare Nectaris
+  paintMottledMare(0.81, 0.39, 0.046, 0.060, 0.1, '#3d485c', 7, 0.78); // Mare Crisium
+  paintMottledMare(0.39, 0.67, 0.09, 0.082, -0.3, '#526078', 11, 0.56); // Mare Nubium
+  paintMottledMare(0.26, 0.65, 0.062, 0.058, 0.2, '#48556a', 8, 0.64); // Mare Humorum
+
+  // Bright Montes Apenninus & highland ridge framing Mare Imbrium & Serenitatis
+  ctx.save();
+  ctx.strokeStyle = 'rgba(236, 243, 255, 0.52)';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0.44 * size, 0.43 * size);
+  ctx.quadraticCurveTo(0.49 * size, 0.37 * size, 0.50 * size, 0.28 * size);
+  ctx.stroke();
+  ctx.restore();
+
+  // ~180 multi-scale seeded lunar craters across highlands & basalt plains
+  for (let i = 0; i < 180; i++) {
+    const a = rng() * Math.PI * 2;
+    const rad = Math.sqrt(rng()) * (R * 0.94);
+    const x = cx + Math.cos(a) * rad;
+    const y = cy + Math.sin(a) * rad;
+    const cr = 1.8 + Math.pow(rng(), 2.2) * 11.5;
+
+    ctx.fillStyle = 'rgba(54, 65, 84, 0.28)';
+    ctx.beginPath();
+    ctx.arc(x, y, cr, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(242, 247, 255, 0.32)';
+    ctx.lineWidth = Math.max(1, cr * 0.22);
+    ctx.beginPath();
+    ctx.arc(x, y, cr, -Math.PI * 0.85, Math.PI * 0.15);
+    ctx.stroke();
+  }
+
+  // Radiating bright impact ejecta ray systems (Tycho south & Copernicus west)
+  const paintRayCrater = (nx: number, ny: number, radiusPx: number, rayCount: number, rayLen: number) => {
+    const x = nx * size;
+    const y = ny * size;
+    for (let r = 0; r < rayCount; r++) {
+      const ang = (r / rayCount) * Math.PI * 2 + (rng() - 0.5) * 0.28;
+      const len = rayLen * (0.62 + rng() * 0.58);
+      const ex = x + Math.cos(ang) * len;
+      const ey = y + Math.sin(ang) * len;
+      const g = ctx.createLinearGradient(x, y, ex, ey);
+      g.addColorStop(0, 'rgba(245, 249, 255, 0.56)');
+      g.addColorStop(0.45, 'rgba(225, 235, 248, 0.22)');
+      g.addColorStop(1, 'rgba(220, 232, 248, 0)');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 1.6 + rng() * 3.0;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+    const core = ctx.createRadialGradient(x, y, radiusPx * 0.2, x, y, radiusPx * 2.2);
+    core.addColorStop(0, 'rgba(248, 251, 255, 0.92)');
+    core.addColorStop(0.55, 'rgba(228, 236, 248, 0.45)');
+    core.addColorStop(1, 'rgba(220, 232, 248, 0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(x, y, radiusPx * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  paintRayCrater(0.48, 0.80, 6.5, 11, 148); // Tycho
+  paintRayCrater(0.37, 0.47, 5.2, 9, 76);   // Copernicus
+  paintRayCrater(0.26, 0.48, 3.6, 7, 46);   // Kepler
+  paintRayCrater(0.21, 0.37, 3.2, 5, 34);   // Aristarchus
+
+  // Subtle mineral regolith stipple for fine ASCII tone variation
+  for (let i = 0; i < 1400; i++) {
+    const a = rng() * Math.PI * 2;
+    const rad = Math.sqrt(rng()) * (R * 0.98);
+    const sx = cx + Math.cos(a) * rad;
+    const sy = cy + Math.sin(a) * rad;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.14)' : 'rgba(42, 52, 68, 0.16)';
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+
+  // Soft spherical limb darkening + anti-aliased edge feathering so water blends cleanly
+  const edgeFade = ctx.createRadialGradient(cx, cy, R * 0.72, cx, cy, R);
+  edgeFade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  edgeFade.addColorStop(0.72, 'rgba(18, 24, 34, 0.22)');
+  edgeFade.addColorStop(1, 'rgba(8, 13, 22, 0.72)');
+  ctx.fillStyle = edgeFade;
+  ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+  ctx.restore();
+
+  // Outer alpha feather ring (92%..100% radius) eliminating hard Sobel outline steps
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  const alphaMask = ctx.createRadialGradient(cx, cy, R * 0.90, cx, cy, R * 1.01);
+  alphaMask.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  alphaMask.addColorStop(0.65, 'rgba(0, 0, 0, 0.45)');
+  alphaMask.addColorStop(1, 'rgba(0, 0, 0, 1)');
+  ctx.fillStyle = alphaMask;
+  ctx.fillRect(0, 0, size, size);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
 }
